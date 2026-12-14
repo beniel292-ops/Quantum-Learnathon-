@@ -21,7 +21,7 @@ PROTOCOL_VERSION = 1
 SERVER_TYPES = (
     "hello", "twin.updated", "run.started", "route.progress", "route.done", "baseline.done",
     "sim.done", "verify.done", "explain.done", "status", "error", "pong", "ping",
-    "city.layout", "city.strategy",
+    "city.layout", "city.strategy", "chip.selected",
 )
 CLIENT_TYPES = ("cmd.run", "cmd.twin_edit", "cmd.city_edit", "cmd.resume", "ping", "pong")
 STRETCH_TYPES = ("lod.plan",)  # LOD stretch goal: perf.costs and cmd.pose are handled, lod.plan is server-only
@@ -70,6 +70,7 @@ class CmdRun(BaseModel):
     template: Optional[str] = None           # ghz | qft | qaoa | bv | known_optimal | heisenberg | random | city
     params: dict[str, Any] = Field(default_factory=dict)
     prompt: Optional[str] = None             # free text, e.g. "create a 5-qubit GHZ state"
+    chip: str = "auto"                       # "auto" (agent picks) or a catalog name such as "FakePerth"
     router_mode: Literal["calibrated", "proven-only"] = "calibrated"
     time_limit_s: float = Field(2.0, gt=0, le=30)
 
@@ -213,6 +214,37 @@ class LodPlan(BaseModel):
     costs: Literal["measured", "placeholder"]
 
 
+# ----------------------------------------------------------------- chips
+class ChipCandidate(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    chip: str
+    label: str
+    n_qubits: int
+    shape: str
+    mean_cx_err: float
+    mean_readout_err: float
+    fits: bool
+    est_success: Optional[float] = None    # quick greedy route on this chip's error rates
+    greedy_swaps: Optional[int] = None
+    why: Optional[str] = None              # when it does not fit
+
+
+class ChipSelected(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    chosen: str
+    label: str
+    needed_qubits: int
+    max_qubits: int
+    reason: str
+    mode: str                     # "auto" or the requested chip
+    switched: bool                # true: the twin was replaced (version + 1, new twin_id)
+    kept_current: bool            # auto kept an edited chip
+    router_floor: Literal["calibrated", "proven-only"]
+    candidates: list[ChipCandidate]
+    twin: TwinSnapshot
+    time_ms: float
+
+
 # ------------------------------------------------------------------ city
 class Junction(BaseModel):
     model_config = ConfigDict(extra="allow")
@@ -279,7 +311,7 @@ PAYLOADS = {
     "status": Status, "error": Error,
     "cmd.run": CmdRun, "cmd.twin_edit": CmdTwinEdit, "cmd.resume": CmdResume,
     "perf.costs": PerfCosts, "cmd.pose": CmdPose, "lod.plan": LodPlan,
-    "cmd.city_edit": CmdCityEdit, "city.layout": CityLayout, "city.strategy": CityStrategy,
+    "chip.selected": ChipSelected, "cmd.city_edit": CmdCityEdit, "city.layout": CityLayout, "city.strategy": CityStrategy,
 }
 
 

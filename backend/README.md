@@ -77,6 +77,7 @@ The LLM only fills in a circuit spec (template + size) that is strictly validate
 | Verifier (equivalence, fidelity, parity) | `qforge/quantum.py` (`verify`, `simulate`) | `test_quantum.py` |
 | Stretch: LOD solver | `qforge/lod/` | `test_lod.py` |
 | City traffic-light twin (QUBO, QAOA, brute-force check) | `qforge/city.py` | `test_city.py` |
+| Chip catalog + automatic chip choice (hardware analyst) | `qforge/chips.py` | `test_chips.py` |
 | Offline: solve exactly, train floor, calibrate, model store | `training/pipeline.py`, `models/` | run it |
 | Tests / eval | `tests/`, `training/evaluate.py`, `training/lod_pipeline.py`, `tools/contract_check.py` | |
 Not built: the GNN floor marked "later" on the diagram.
@@ -125,6 +126,10 @@ About 10 minutes on 4 CPU cores.
   largest connected part of the chip.
 - Noise model: depolarizing CX/SX errors + readout error from the twin; no T1/T2 relaxation.
 - LLM planner tested only against mocked Ollama / OpenAI-style endpoints here; try it with a real model before the demo.
+- Chip catalog: 7 fake IBM chips (5 and 7 qubits). Max circuit size is 7 qubits; the next fake IBM chips have
+  15-16 qubits, beyond the exact router and a density-matrix simulation (2^32 numbers) on a laptop. The learned
+  floor was trained on the 7-qubit H shape only, so 5-qubit chips are searched with proven floors (still exact).
+  In practice the newer 7-qubit chips usually win the auto choice: their error rates are lower than the 5-qubit ones.
 - The city twin is a toy: made-up flows and a simple delay model, not real traffic data. 128 plans are
   brute-forced instantly, so the quantum path demonstrates the pipeline; it is not faster. Both routers used
   9 SWAPs on it; our route's tie-break gave a slightly higher chance of sampling the best plan (27% vs 26%).

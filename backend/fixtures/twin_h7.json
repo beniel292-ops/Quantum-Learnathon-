@@ -1,7 +1,7 @@
 {
   "twin_id": "h7",
   "version": 1,
-  "base_snapshot": "7-qubit IBM fake backend (fake_perth)",
+  "base_snapshot": "7-qubit IBM fake backend (FakePerth)",
   "qubits": [
     {
       "id": 0,
@@ -124,5 +124,9 @@
       "cx_ns": 622,
       "up": true
     }
-  ]
+  ],
+  "chip": "FakePerth",
+  "label": "IBM Perth, 7 qubits in an H",
+  "shape": "H",
+  "n_qubits": 7
 }

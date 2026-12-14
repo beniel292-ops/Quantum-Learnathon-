@@ -72,7 +72,18 @@ class Twin:
 
     @classmethod
     def from_fake(cls, name: str = "FakePerth") -> "Twin":
-        return cls(snapshot_from_fake_backend(name))
+        from .chips import snapshot
+
+        return cls(snapshot(name))
+
+    @property
+    def chip(self) -> str:
+        return self.state.get("chip", "FakePerth")
+
+    def edited(self) -> bool:
+        """True when the user changed links or error rates since the calibration snapshot."""
+        strip = lambda s: (s["links"], [(q["id"], q["readout_err"]) for q in s["qubits"]])
+        return strip(self.state) != strip(self.original)
 
     def __post_init__(self):
         self.original = copy.deepcopy(self.state)

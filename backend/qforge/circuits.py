@@ -149,10 +149,17 @@ def build(spec: CircuitSpec) -> QuantumCircuit:
     raise ValueError(f"unknown template {t!r}; use one of {', '.join(TEMPLATES)}")
 
 
+class TooBig(ValueError):
+    code = "too_big"
+
+
 def validate(spec: CircuitSpec, max_qubits: int = 7):
+    """max_qubits = the largest chip in the catalog (qforge.chips.max_qubits())."""
     qc = build(spec)
     if qc.num_qubits > max_qubits:
-        raise ValueError(f"{qc.num_qubits} qubits do not fit on a {max_qubits}-qubit chip")
+        raise TooBig(f"This circuit needs {qc.num_qubits} qubits, but the largest chip in the catalog has "
+                     f"{max_qubits}. Bigger fake IBM chips (15-16 qubits) are too large for the exact router "
+                     f"and the density-matrix simulator on one laptop.")
     if qc.num_qubits < 2:
         raise ValueError("need at least 2 qubits")
     return qc

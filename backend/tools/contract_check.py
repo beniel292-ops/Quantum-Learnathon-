@@ -105,6 +105,11 @@ async def main(url):
         check("route.done carries a certificate", rd["payload"]["guarantee"]["mode"] in ("proven", "calibrated", "anytime"))
         check("every router verified equivalent", all(m["payload"]["equivalent"] for m in evs if m["type"] == "verify.done"))
         check("run finished in under 5 s", time.time() - t0 < 5, f"{time.time() - t0:.2f}s")
+        cs = [m for m in evs if m["type"] == "chip.selected"]
+        check("chip.selected names the chip and carries its twin", len(cs) == 1 and cs[0]["payload"]["chosen"]
+              == cs[0]["payload"]["twin"]["chip"], cs[0]["payload"]["chosen"] if cs else "missing")
+        if cs:
+            version = cs[0]["payload"]["twin"]["version"]   # a chip switch bumps the twin version
         last_before_cut = c.applied
 
         # 2. cut an outer link -> twin.updated + warm re-route

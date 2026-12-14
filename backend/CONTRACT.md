@@ -14,9 +14,9 @@ Code: `qforge/contract.py` (pydantic models, `validate_message`). Recorded examp
 ## Server -> headset
 | type | payload |
 |---|---|
-| `hello` | `protocol`, `server`, `twin` (full snapshot), `last_seq`, `templates`, `router_mode` (`calibrated`/`proven-only`), `delta`, `model` (which calibrated model is loaded, or null), `city` (city layout, same shape as `city.layout`) |
+| `hello` | `protocol`, `server`, `twin` (full snapshot), `last_seq`, `templates`, `router_mode` (`calibrated`/`proven-only`), `delta`, `model` (which calibrated model is loaded, or null), `city` (city layout, same shape as `city.layout`), `chips` (catalog: `chip`, `label`, `n_qubits`, `shape`, `mean_cx_err`, `mean_readout_err`), `chip_select`: "auto" |
 | `twin.updated` | `version`, `base_version`, `edit` {op,target,value?}, `kind` (`topology_down`/`topology_up`/`noise`), `components` (connected parts), `split`, `twin` (full snapshot) |
-| `run.started` | `template`, `params`, `prompt?`, `n_qubits`, `gates_2q`, `routers`, `twin_version`, `mode`; on a re-route also `reroute_of`, `reason`; for the city template also `city_version` |
+| `run.started` | `template`, `params`, `prompt?`, `n_qubits`, `gates_2q`, `routers`, `twin_version`, `mode`; on a re-route also `reroute_of`, `reason`; `chip`; for the city template also `city_version` |
 | `route.progress` | `router`, `candidates` (≤20 × {`path`: [[a,b],...] SWAP links, `cost`}), `nodes`, `best` (null until a plan exists) |
 | `route.done` | `router`:"certified", `cost` (SWAPs), `proven_lower_bound`, `guarantee` {`mode`: proven/calibrated/anytime, `delta`}, `initial_layout`, `swaps`, `final_layout`, `cx`, `depth`, `nodes`, `time_ms`, `reroute`, `previous_cost`, `warm`, `tie_break`, `memory` {`lower_bound`, `plan_reused`, `entries`} |
 | `baseline.done` | `router`: "lightsabre" (Qiskit default, level 2) or "qiskit-l3" (level 3), `label`, `cost`, `initial_layout`, `swaps`, `final_layout`, `cx`, `depth`, `time_ms`. Two events per run; a two-column scoreboard can ignore `qiskit-l3` |
@@ -29,18 +29,36 @@ Code: `qforge/contract.py` (pydantic models, `validate_message`). Recorded examp
 `initial_layout[i]` = physical qubit holding logical qubit i at the start; `final_layout` the same at the end.
 Guarantee modes: `proven` (delta 0, optimum proven), `calibrated` (optimal with probability ≥ 1−delta on circuits like the calibration set; `proven_lower_bound` is still a hard bound), `anytime` (time limit hit; best plan so far plus a proven lower bound).
 
-Error codes: `bad_message`, `bad_version`, `bad_request`, `unknown_type`, `stale_version`, `unknown_link`, `already_cut`, `bad_op`, `bad_target`, `bad_value`, `infeasible`, `no_plan`, `baseline_failed`, `internal`.
+Error codes: `too_big` (needs more qubits than the chosen or largest chip), `bad_message`, `bad_version`, `bad_request`, `unknown_type`, `stale_version`, `unknown_link`, `already_cut`, `bad_op`, `bad_target`, `bad_value`, `infeasible`, `no_plan`, `baseline_failed`, `internal`.
 
 ## Headset -> server
 | type | payload |
 |---|---|
-| `cmd.run` | `template` + `params`, or `prompt`; optional `router_mode` ("calibrated" default, "proven-only"), `time_limit_s` (default 2) |
+| `cmd.run` | `template` + `params`, or `prompt`; optional `router_mode` ("calibrated" default, "proven-only"), `time_limit_s` (default 2), `chip` ("auto" default, or a catalog name such as "FakePerth") |
 | `cmd.twin_edit` | `base_version`, `op` (`cut_link`, `set_link_err`, `set_qubit_err`, `restore`), `target` ({a,b} or {q}; `{}` with restore = restore all), `value` |
 | `cmd.resume` | `last_seq` |
 | `ping` / `pong` | `{}` |
 
 Templates: `ghz` {n, shape: star|chain}, `qft` {n}, `qaoa` {n, p, graph: ring|random, seed}, `bv` {n, secret}, `known_optimal` {}, `heisenberg` {n, steps}, `random` {n, m, seed}, `city` {p: 1-3, default 2}.
 After a topology or noise edit the backend re-routes the last circuit automatically (a new run with `reroute_of`).
+
+## Chip catalog and automatic chip choice
+The backend holds 7 fake IBM chips with real calibration data: Manila (5, line), Quito (5, T), Yorktown (5, bow-tie),
+Perth, Lagos, Nairobi, Jakarta (7, H). **The maximum is 7 qubits**: the next fake IBM chips have 15-16 qubits, too big for
+the exact router and the density-matrix simulator on one laptop.
+
+On every new `cmd.run` (not on re-routes) the server sends **`chip.selected`** right after `status(generate)` and before
+`run.started`: `chosen`, `label`, `needed_qubits`, `max_qubits`, `reason` (one plain sentence), `mode` ("auto" or the
+requested chip), `switched`, `kept_current`, `router_floor` ("calibrated" only on the 7-qubit H shape the floor was
+trained on, else "proven-only"), `candidates` [{`chip`, `label`, `n_qubits`, `shape`, `mean_cx_err`, `mean_readout_err`,
+`fits`, `est_success`, `greedy_swaps`, `why`}], `twin` (full snapshot of the chip now in use), `time_ms`.
+
+Rule for "auto": among chips that fit, take the highest estimated success (quick greedy route on that chip's own error
+rates); within 2 points, the smaller chip wins. If the user has edited the current chip (cut link, error change), auto keeps
+it so the fault test happens on that chip; if it no longer fits, `error` `infeasible` says to restore a link.
+**When `switched` is true, rebuild the chip view from `twin`** (qubit count, positions, links; `twin_id` changes and the
+twin `version` goes up by 1, so edits for the old chip get `stale_version`). Positions are in chip units like before.
+Fixtures: `fixtures/chips_catalog.json` (every chip's twin), `fixtures/run_ghz3_autochip.jsonl`.
 
 ## City traffic-light twin (implemented)
 A toy 7-junction city. The question "where should the police add traffic lights?" becomes a QUBO, then a
