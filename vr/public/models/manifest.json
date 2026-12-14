@@ -1,0 +1,553 @@
+{
+  "generated": "2026-12-14T09:33:16.424Z",
+  "sceneTriangles": 149780,
+  "workspaceLod0Triangles": 105198,
+  "cityTriangles": 44582,
+  "sceneCounts": {
+    "table": 1,
+    "board": 1,
+    "qubit": 7,
+    "link": 6,
+    "brokenLink": 1,
+    "arc": 40,
+    "token": 6,
+    "scoreboard": 1,
+    "explain": 1,
+    "pill": 8,
+    "controls": 1,
+    "perfPanel": 1,
+    "perfBar": 61,
+    "menu": 1,
+    "ring": 1,
+    "controller": 2,
+    "handBone": 54,
+    "button-ghz": 1,
+    "button-qft": 1,
+    "button-qaoa": 1,
+    "button-bv": 1,
+    "button-optimal": 1
+  },
+  "assets": [
+    {
+      "id": "table",
+      "label": "Table",
+      "tris": {
+        "0": 5360,
+        "1": 4200,
+        "2": 2520
+      },
+      "nodes": [
+        "table"
+      ],
+      "bytes": {
+        "0": 204192,
+        "1": 172848,
+        "2": 105164
+      }
+    },
+    {
+      "id": "board",
+      "label": "Chip board (H7 layout)",
+      "tris": {
+        "0": 14664,
+        "1": 13000,
+        "2": 9888
+      },
+      "nodes": [
+        "board"
+      ],
+      "bytes": {
+        "0": 1086064,
+        "1": 954736,
+        "2": 740416
+      }
+    },
+    {
+      "id": "qubit",
+      "label": "Qubit",
+      "tris": {
+        "0": 3044,
+        "1": 2344,
+        "2": 1488
+      },
+      "nodes": [
+        "qubit"
+      ],
+      "bytes": {
+        "0": 204908,
+        "1": 162020,
+        "2": 106576
+      }
+    },
+    {
+      "id": "link",
+      "label": "Link",
+      "tris": {
+        "0": 1736,
+        "1": 1080,
+        "2": 712
+      },
+      "nodes": [
+        "link"
+      ],
+      "bytes": {
+        "0": 81380,
+        "1": 62224,
+        "2": 51176
+      }
+    },
+    {
+      "id": "brokenLink",
+      "label": "Broken link",
+      "tris": {
+        "0": 1296,
+        "1": 816,
+        "2": 688
+      },
+      "nodes": [
+        "brokenLink"
+      ],
+      "bytes": {
+        "0": 62660,
+        "1": 48988,
+        "2": 44756
+      }
+    },
+    {
+      "id": "arc",
+      "label": "Route arc",
+      "tris": {
+        "0": 224,
+        "1": 128,
+        "2": 64
+      },
+      "nodes": [
+        "arc"
+      ],
+      "bytes": {
+        "0": 9072,
+        "1": 5988,
+        "2": 3940
+      }
+    },
+    {
+      "id": "token",
+      "label": "SWAP token",
+      "tris": {
+        "0": 1184,
+        "1": 632,
+        "2": 536
+      },
+      "nodes": [
+        "token"
+      ],
+      "bytes": {
+        "0": 70172,
+        "1": 42176,
+        "2": 39300
+      }
+    },
+    {
+      "id": "scoreboard",
+      "label": "Scoreboard panel",
+      "tris": {
+        "0": 917,
+        "1": 653,
+        "2": 653
+      },
+      "nodes": [
+        "scoreboard"
+      ],
+      "bytes": {
+        "0": 58364,
+        "1": 40640,
+        "2": 40640
+      }
+    },
+    {
+      "id": "explain",
+      "label": "Explanation panel",
+      "tris": {
+        "0": 914,
+        "1": 650,
+        "2": 650
+      },
+      "nodes": [
+        "explain"
+      ],
+      "bytes": {
+        "0": 58336,
+        "1": 40616,
+        "2": 40616
+      }
+    },
+    {
+      "id": "pill",
+      "label": "Pill (status, controls, overlay switch)",
+      "tris": {
+        "0": 694,
+        "1": 494,
+        "2": 494
+      },
+      "nodes": [
+        "pill"
+      ],
+      "bytes": {
+        "0": 40908,
+        "1": 29724,
+        "2": 29724
+      }
+    },
+    {
+      "id": "controls",
+      "label": "Control panel",
+      "tris": {
+        "0": 914,
+        "1": 650,
+        "2": 650
+      },
+      "nodes": [
+        "controls"
+      ],
+      "bytes": {
+        "0": 61028,
+        "1": 42536,
+        "2": 42536
+      }
+    },
+    {
+      "id": "perfPanel",
+      "label": "Performance overlay panel",
+      "tris": {
+        "0": 917,
+        "1": 653,
+        "2": 653
+      },
+      "nodes": [
+        "perf"
+      ],
+      "bytes": {
+        "0": 61044,
+        "1": 42552,
+        "2": 42552
+      }
+    },
+    {
+      "id": "perfBar",
+      "label": "Overlay graph bar (60)",
+      "tris": {
+        "0": 2,
+        "1": 2,
+        "2": 2
+      },
+      "nodes": [
+        "bar"
+      ],
+      "bytes": {
+        "0": 1612,
+        "1": 1612,
+        "2": 1612
+      }
+    },
+    {
+      "id": "button-ghz",
+      "label": "Button: GHZ-5",
+      "tris": {
+        "0": 2996,
+        "1": 1528,
+        "2": 1208
+      },
+      "nodes": [
+        "base",
+        "cap"
+      ],
+      "bytes": {
+        "0": 202292,
+        "1": 122164,
+        "2": 97964
+      }
+    },
+    {
+      "id": "button-qft",
+      "label": "Button: QFT",
+      "tris": {
+        "0": 3312,
+        "1": 2272,
+        "2": 1952
+      },
+      "nodes": [
+        "base",
+        "cap"
+      ],
+      "bytes": {
+        "0": 239180,
+        "1": 163396,
+        "2": 139196
+      }
+    },
+    {
+      "id": "button-qaoa",
+      "label": "Button: QAOA",
+      "tris": {
+        "0": 2948,
+        "1": 1752,
+        "2": 1432
+      },
+      "nodes": [
+        "base",
+        "cap"
+      ],
+      "bytes": {
+        "0": 196004,
+        "1": 115532,
+        "2": 91332
+      }
+    },
+    {
+      "id": "button-bv",
+      "label": "Button: Bernstein-Vazirani",
+      "tris": {
+        "0": 2616,
+        "1": 1536,
+        "2": 1168
+      },
+      "nodes": [
+        "base",
+        "cap"
+      ],
+      "bytes": {
+        "0": 198044,
+        "1": 118176,
+        "2": 91376
+      }
+    },
+    {
+      "id": "button-optimal",
+      "label": "Button: Known-optimal test",
+      "tris": {
+        "0": 2688,
+        "1": 1648,
+        "2": 1184
+      },
+      "nodes": [
+        "base",
+        "cap"
+      ],
+      "bytes": {
+        "0": 198036,
+        "1": 122252,
+        "2": 89500
+      }
+    },
+    {
+      "id": "menu",
+      "label": "Link menu",
+      "tris": {
+        "0": 4394,
+        "1": 2810,
+        "2": 2106
+      },
+      "nodes": [
+        "panel",
+        "cut",
+        "restore",
+        "set",
+        "track",
+        "knob"
+      ],
+      "bytes": {
+        "0": 339400,
+        "1": 219992,
+        "2": 165064
+      }
+    },
+    {
+      "id": "ring",
+      "label": "Agent loop ring",
+      "tris": {
+        "0": 4280,
+        "1": 3800,
+        "2": 3192
+      },
+      "nodes": [
+        "ring"
+      ],
+      "bytes": {
+        "0": 298884,
+        "1": 238980,
+        "2": 201652
+      }
+    },
+    {
+      "id": "controller",
+      "label": "Controller ray",
+      "tris": {
+        "0": 464,
+        "1": 372,
+        "2": 260
+      },
+      "nodes": [
+        "beam",
+        "cursor"
+      ],
+      "bytes": {
+        "0": 19836,
+        "1": 19568,
+        "2": 16208
+      }
+    },
+    {
+      "id": "handBone",
+      "label": "Hand bone (27 per tracked hand)",
+      "tris": {
+        "0": 48,
+        "1": 40,
+        "2": 32
+      },
+      "nodes": [
+        "bone"
+      ],
+      "bytes": {
+        "0": 3356,
+        "1": 3068,
+        "2": 2776
+      }
+    },
+    {
+      "id": "rooftop",
+      "label": "City: our rooftop",
+      "tris": {
+        "0": 5252,
+        "1": 4068,
+        "2": 2984
+      },
+      "nodes": [
+        "rooftop"
+      ],
+      "bytes": {
+        "0": 320852,
+        "1": 264500,
+        "2": 198092
+      }
+    },
+    {
+      "id": "billboard",
+      "label": "City: billboard frame",
+      "tris": {
+        "0": 1056,
+        "1": 732,
+        "2": 732
+      },
+      "nodes": [
+        "billboard"
+      ],
+      "bytes": {
+        "0": 89536,
+        "1": 65700,
+        "2": 65700
+      }
+    },
+    {
+      "id": "tower",
+      "label": "City: setback tower (unit)",
+      "tris": {
+        "0": 240,
+        "1": 72,
+        "2": 44
+      },
+      "nodes": [
+        "tower"
+      ],
+      "bytes": {
+        "0": 21636,
+        "1": 8240,
+        "2": 5440
+      }
+    },
+    {
+      "id": "slab",
+      "label": "City: office slab (unit)",
+      "tris": {
+        "0": 196,
+        "1": 44,
+        "2": 12
+      },
+      "nodes": [
+        "slab"
+      ],
+      "bytes": {
+        "0": 18636,
+        "1": 5456,
+        "2": 2476
+      }
+    },
+    {
+      "id": "octagon",
+      "label": "City: octagonal tower (unit)",
+      "tris": {
+        "0": 212,
+        "1": 140,
+        "2": 40
+      },
+      "nodes": [
+        "octagon"
+      ],
+      "bytes": {
+        "0": 21280,
+        "1": 14272,
+        "2": 5192
+      }
+    },
+    {
+      "id": "plain",
+      "label": "City: plain block (unit)",
+      "tris": {
+        "0": 12,
+        "1": 12,
+        "2": 12
+      },
+      "nodes": [
+        "plain"
+      ],
+      "bytes": {
+        "0": 2460,
+        "1": 2460,
+        "2": 2460
+      }
+    },
+    {
+      "id": "streetlight",
+      "label": "City: street lamp",
+      "tris": {
+        "0": 156,
+        "1": 72,
+        "2": 32
+      },
+      "nodes": [
+        "streetlight"
+      ],
+      "bytes": {
+        "0": 11852,
+        "1": 7028,
+        "2": 4472
+      }
+    },
+    {
+      "id": "car",
+      "label": "City: car",
+      "tris": {
+        "0": 248,
+        "1": 32,
+        "2": 28
+      },
+      "nodes": [
+        "car"
+      ],
+      "bytes": {
+        "0": 22636,
+        "1": 4568,
+        "2": 4332
+      }
+    }
+  ]
+}
