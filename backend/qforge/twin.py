@@ -27,7 +27,27 @@ class TwinError(Exception):
         self.message = message
 
 
+CHIP_DATA = __import__("pathlib").Path(__file__).with_name("chip_data.json")
+
+
 def snapshot_from_fake_backend(name: str = "FakePerth") -> dict:
+    """Calibration snapshot of a fake IBM chip.
+
+    Read from the bundled qforge/chip_data.json (exported once from Qiskit's fake
+    provider by tools/export_chip_data.py), so qiskit-ibm-runtime is not needed at
+    run time.  Falls back to the live fake provider for a chip not in the file.
+    """
+    import json
+
+    if CHIP_DATA.exists():
+        data = json.loads(CHIP_DATA.read_text())
+        if name in data:
+            return copy.deepcopy(data[name])
+    return export_from_fake_provider(name)
+
+
+def export_from_fake_provider(name: str) -> dict:
+    """Read a chip from qiskit-ibm-runtime's fake provider (dev only: pip install qiskit-ibm-runtime)."""
     from qiskit_ibm_runtime import fake_provider
 
     with warnings.catch_warnings():

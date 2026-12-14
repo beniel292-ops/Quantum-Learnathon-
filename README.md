@@ -174,7 +174,7 @@ cd Quantum-Learnathon-/backend
 # 3. Python 3.12 environment + packages
 uv venv --python 3.12 .venv
 source .venv/bin/activate
-uv pip install -r requirements.txt
+uv pip install --only-binary :all: -r requirements.txt   # wheels only, nothing to compile
 
 # 4. Check it works (should end with "120 passed")
 python -m pytest -q
@@ -204,7 +204,7 @@ cd Quantum-Learnathon-\backend
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+pip install --only-binary :all: -r requirements.txt
 
 # 4. Check it works (should end with "120 passed")
 python -m pytest -q
@@ -316,6 +316,7 @@ python tools/make_fixtures.py            # re-record fixtures for the VR app
 |---|---|
 | `pip install` fails, or odd import errors | Check `python --version` inside the venv: use 3.12 or 3.13, not 3.14 (`python3.12 -m venv .venv`, or `uv venv --python 3.12`). |
 | `Library not loaded: libomp.dylib` (Mac, LightGBM) | `brew install libomp` |
+| `Failed to build cryptography` / `maturin ... cargo rustc` errors, then `No module named pytest` | You have an old copy of `requirements.txt`. Run `git pull`: the app no longer needs `qiskit-ibm-runtime` (which pulled in `cryptography`, with no wheel for Intel Macs or Rosetta Python). Then `uv pip install --only-binary :all: -r requirements.txt` (or `pip install --only-binary :all: -r requirements.txt`) so nothing is ever compiled. |
 | Port 8000 already in use | Stop the other server, or run on `--port 8001` and open http://localhost:8001 |
 | Browser says "reconnecting…" | The server is not running, or it crashed. Check terminal 1. |
 | `stale_version` error | The twin or city changed since your last view. The dashboard refreshes itself, so press the button again. |

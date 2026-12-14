@@ -1,7 +1,6 @@
-# Tested on Python 3.13 (works on 3.12). CPU only, no cloud, no GPU.
+# Tested on Python 3.12 and 3.13 (not 3.14). CPU only, no cloud, no GPU.
 qiskit==2.6.3
 qiskit-aer==0.18.4
-qiskit-ibm-runtime==0.52.1   # fake backends only, no IBM account needed
 fastapi==0.168.0
 uvicorn[standard]==0.56.0
 pydantic==2.14.4
