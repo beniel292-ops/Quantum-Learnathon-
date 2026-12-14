@@ -14,7 +14,7 @@ git clone https://github.com/beniel292-ops/Quantum-Learnathon-.git
 cd Quantum-Learnathon-/backend
 brew install libomp                          # Mac only: LightGBM needs it
 python3.12 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install --only-binary :all: -r requirements.txt
 python -m pytest -q                          # all tests, incl. a live gateway + contract check
 uvicorn qforge.server:app --port 8000        # ws://localhost:8000/ws
 # second terminal (activate the venv again):
@@ -29,7 +29,7 @@ git clone https://github.com/beniel292-ops/Quantum-Learnathon-.git
 cd Quantum-Learnathon-\backend
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1                   # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-pip install -r requirements.txt
+pip install --only-binary :all: -r requirements.txt
 python -m pytest -q
 uvicorn qforge.server:app --port 8000
 # second window: .venv\Scripts\Activate.ps1 ; python tools\contract_check.py ; python tools\mock_client.py demo
