@@ -42,7 +42,7 @@ python training/lod_pipeline.py              # LOD stretch: train + calibrate ce
 ```
 The server loads `models/floor_model.py` + `models/calibration.json` at startup and reports `models/manifest.json` in `hello.model`.
 
-Headset over USB: `adb reverse tcp:8000 tcp:8000`. First session with the VR teammate: [docs/FIRST_LIVE_SESSION.md](docs/FIRST_LIVE_SESSION.md).
+Headset over USB: `adb reverse tcp:8000 tcp:8000`. First session with the VR teammate: [docs/FIRST_LIVE_SESSION.md](docs/FIRST_LIVE_SESSION.md). Complete workflow: [docs/complete-workflow.png](docs/complete-workflow.png). City room for the VR app: [docs/VR-Addendum-City-Room.pdf](docs/VR-Addendum-City-Room.pdf).
 
 ### Settings (environment variables)
 | variable | default | meaning |
