@@ -22,12 +22,14 @@ const NAIVE = 0xb5483f;
 const GRAPH_W = 0.34;
 const GRAPH_H = 0.05;
 const GRAPH_Y = -0.072;
-const SWITCH_Y = -0.122;
+export const SWITCH_Y = -0.122;
 
 export interface OverlayHost {
   readonly mode: RenderMode;
   readonly targetHz: number;
   readonly presenting: boolean;
+  /** What is rendering: 'headset', 'emulator' (dev) or 'desktop'. */
+  readonly device: string;
   setMode(m: RenderMode): void;
 }
 
@@ -120,7 +122,7 @@ export class PerfOverlay {
     const hz = this.host.targetHz;
     setText(this.fps, mt.fps > 0 ? String(Math.round(mt.fps)) : '—');
     this.fps.color = mt.fps <= 0 ? 0xe8eef7 : mt.fps >= hz * 0.95 ? GOOD.getHex() : mt.fps >= hz * 0.8 ? WARN.getHex() : BAD.getHex();
-    setText(this.target, `target ${hz} Hz${this.host.presenting ? ' (headset)' : ' (desktop)'}`);
+    setText(this.target, `target ${hz} Hz (${this.host.device})`);
     const eyes = this.host.presenting ? ' (both eyes)' : '';
     setText(
       this.stats,

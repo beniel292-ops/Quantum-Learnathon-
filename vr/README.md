@@ -44,6 +44,13 @@ npm run dev -- --host --port 5173
 
 `adb reverse` is lost when the cable is unplugged or the headset sleeps; run step 3 again.
 
+## Demo video
+
+[docs/demo/demo.webm](docs/demo/demo.webm): 23 s at 1920×1080, recorded with `?emulate=1&demo=hands&record=1`
+in the WebXR emulator on a laptop (not the headset). It shows a pinch on a link, a pinch-and-hold on
+the slider, a poke on Cut, the re-route on the scoreboard and billboard, and the performance
+overlay switched to naive and back. The numbers on the overlay are the laptop's, labelled "emulator".
+
 ## Using it
 
 You stand on a rooftop in a life-size night city; the chip is on a table an arm's length
@@ -102,8 +109,8 @@ yourself. The fixture files are **FAKE placeholders** (see below); the status pi
 | `?hz=72` / `90` / `120` | Target refresh rate in VR (default 72 on Quest 2, 90 otherwise) |
 | `?overlay=0` | Start with the performance overlay hidden (`o` toggles it on the desktop) |
 | `?emulate=1` | Dev only: emulated Quest 3 with tracked hands on the laptop (Meta's iwer, local npm package) |
-| `?emulate=1&demo=hands` | Scripted hand demo: pinch a link, pinch-and-hold the slider, poke Cut |
-| `&record=1` | With the demo: saves a webm recording and PNG screenshots to `media/` (dev server only) |
+| `?emulate=1&demo=hands` | Scripted demo, about 23 s with eased head and hand moves: pinch a link, pinch-and-hold the slider, poke Cut, re-route on the scoreboard and billboard, overlay switched to naive and back |
+| `&record=1` | With the demo: saves `media/demo.webm` (60 fps; size of the browser window, e.g. 1920×1080) through the dev server |
 
 ## Desktop mirror
 

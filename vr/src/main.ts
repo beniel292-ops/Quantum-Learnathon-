@@ -42,4 +42,5 @@ dl?.addEventListener('click', () => app.perf.download());
 // For debugging from chrome://inspect (read-only use).
 (window as unknown as { qforge: App }).qforge = app;
 
+if (device) app.emulated = true;
 if (emu && device && q.get('demo') === 'hands') void emu.runHandDemo(app, device, q.get('record') === '1');
