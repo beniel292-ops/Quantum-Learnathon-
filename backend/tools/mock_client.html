@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Q-Forge backend: desktop mock client</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; color: #1d2330; background: #f6f7f9; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  .row { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  .card { background: #fff; border: 1px solid #dde1e7; border-radius: 8px; padding: 12px; }
+  button { margin: 2px; padding: 6px 10px; border: 1px solid #aab3c0; background: #fff; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #eef2f7; }
+  svg line.up { stroke-width: 6; } svg line.down { stroke: #c0392b; stroke-dasharray: 6 4; stroke-width: 4; }
+  svg circle { fill: #2c3e50; } svg text { fill: #fff; font-size: 12px; text-anchor: middle; dominant-baseline: central; }
+  #log { height: 420px; width: 640px; overflow: auto; font: 12px ui-monospace, monospace; white-space: pre-wrap; }
+  table { border-collapse: collapse; } td, th { padding: 3px 8px; border-bottom: 1px solid #eee; text-align: left; }
+  .stage { display: inline-block; padding: 2px 8px; margin: 2px; border-radius: 10px; background: #e5e8ec; }
+  .stage.on { background: #2e86de; color: #fff; }
+  #labels span { background: #f6c343; padding: 1px 6px; border-radius: 4px; margin-right: 4px; }
+</style>
+</head>
+<body>
+<h1>Q-Forge XR backend: desktop mock client</h1>
+<div id="conn">connecting...</div>
+<div class="row">
+  <div class="card">
+    <div><b>Circuits</b> (template buttons, no LLM needed)</div>
+    <button data-t='{"template":"ghz","params":{"n":5,"shape":"star"}}'>GHZ-5 star</button>
+    <button data-t='{"template":"qft","params":{"n":5}}'>QFT-5</button>
+    <button data-t='{"template":"qaoa","params":{"n":6,"graph":"random","seed":3}}'>QAOA-6</button>
+    <button data-t='{"template":"bv","params":{"n":6}}'>Bernstein-Vazirani 6</button>
+    <button data-t='{"template":"known_optimal","params":{}}'>Known optimal</button>
+    <button data-t='{"template":"heisenberg","params":{"n":7,"steps":2}}'>Heisenberg-7</button>
+    <div style="margin-top:6px"><input id="prompt" size="34" value="create a 5-qubit GHZ state"> <button id="ask">Ask</button></div>
+    <div style="margin-top:10px"><b>Chip</b> (click a link to cut it) <button id="restore">Restore all</button></div>
+    <svg id="chip" width="260" height="230" viewBox="-30 -30 260 230"></svg>
+    <div>Agent loop:
+      <span class="stage" id="st-plan">Plan</span><span class="stage" id="st-generate">Generate</span><span class="stage" id="st-simulate">Simulate</span><span class="stage" id="st-analyze">Analyze</span><span class="stage" id="st-refine">Refine</span>
+    </div>
+    <div id="labels"></div>
+  </div>
+  <div class="card">
+    <b>Scoreboard</b>
+    <table id="score"><tr><th></th><th>Certified router</th><th>LightSABRE</th></tr></table>
+    <div id="explain" style="max-width:420px;margin-top:8px"></div>
+  </div>
+  <div class="card"><b>Events</b><div id="log"></div></div>
+</div>
+<script>
+let ws, twin = null, lastSeq = 0, score = {};
+const $ = (s) => document.querySelector(s);
+function send(type, payload) { ws.send(JSON.stringify({v:1, seq:0, type, ts:Date.now(), run_id:null, payload})); }
+function color(e) { const t = Math.min(1, e / 0.02); return `rgb(${Math.round(60+180*t)},${Math.round(180-120*t)},90)`; }
+function drawChip() {
+  const s = $('#chip'); s.innerHTML = '';
+  const P = (q) => twin.qubits[q].pos.map(v => v * 80);
+  for (const l of twin.links) {
+    const [x1,y1] = P(l.a), [x2,y2] = P(l.b);
+    const el = document.createElementNS('http://www.w3.org/2000/svg','line');
+    Object.entries({x1,y1,x2,y2}).forEach(([k,v]) => el.setAttribute(k,v));
+    el.setAttribute('class', l.up ? 'up' : 'down'); if (l.up) el.setAttribute('stroke', color(l.cx_err));
+    el.style.cursor = 'pointer';
+    el.onclick = () => l.up && send('cmd.twin_edit', {base_version: twin.version, op:'cut_link', target:{a:l.a,b:l.b}});
+    s.appendChild(el);
+  }
+  for (const q of twin.qubits) {
+    const [x,y] = P(q.id);
+    const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',14); s.appendChild(c);
+    const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',x); t.setAttribute('y',y); t.textContent = q.id; s.appendChild(t);
+  }
+}
+function drawScore() {
+  const rows = [['SWAPs','cost'],['CX gates','cx'],['Depth','depth'],['Fidelity','fidelity'],['Success est.','success_estimate'],['Verified','equivalent'],['Time (ms)','time_ms'],['Certificate','cert']];
+  const c = score.certified || {}, b = score.lightsabre || {};
+  $('#score').innerHTML = '<tr><th></th><th>Certified router</th><th>LightSABRE</th></tr>' +
+    rows.map(([n,k]) => `<tr><td>${n}</td><td>${c[k] ?? ''}</td><td>${b[k] ?? ''}</td></tr>`).join('');
+}
+function apply(m) {
+  if (m.type === 'ping') { send('pong', {}); return; }
+  if (m.seq && m.type !== 'hello' && m.seq <= lastSeq) return;  // drop duplicates after resume
+  if (m.type !== 'hello') lastSeq = Math.max(lastSeq, m.seq);
+  const p = m.payload;
+  if (m.type !== 'route.progress') $('#log').textContent = `[${m.seq}] ${m.type} ${JSON.stringify(p).slice(0,140)}\n` + $('#log').textContent;
+  if (m.type === 'hello') { twin = p.twin; if (!lastSeq) lastSeq = p.last_seq; drawChip(); }
+  if (m.type === 'twin.updated') { twin = p.twin; drawChip(); }
+  if (m.type === 'run.started') { score = {}; drawScore(); $('#explain').textContent = ''; }
+  if (m.type === 'route.done' || m.type === 'baseline.done') {
+    score[p.router] = Object.assign(score[p.router] || {}, p);
+    if (p.guarantee) score[p.router].cert = p.guarantee.mode + (p.guarantee.delta ? ` (risk ≤ ${p.guarantee.delta})` : '') + `, proven ≥ ${p.proven_lower_bound}` + (p.reroute ? `, was ${p.previous_cost}` : '');
+    drawScore();
+  }
+  if (m.type === 'sim.done' || m.type === 'verify.done') { score[p.router] = Object.assign(score[p.router] || {}, p); drawScore(); }
+  if (m.type === 'explain.done') $('#explain').innerHTML = p.sentences.map(s => `<p>${s}</p>`).join('');
+  if (m.type === 'status') {
+    document.querySelectorAll('.stage').forEach(e => e.classList.remove('on'));
+    if (p.stage && p.stage !== 'idle') $('#st-' + p.stage).classList.add('on');
+    $('#labels').innerHTML = (p.labels || []).map(l => `<span>${l}</span>`).join('') + (p.text ? ' ' + p.text : '');
+  }
+  if (m.type === 'error') $('#labels').innerHTML = `<span>error</span> ${p.code}: ${p.message}`;
+}
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { $('#conn').textContent = 'connected'; if (lastSeq) send('cmd.resume', {last_seq: lastSeq}); };
+  ws.onmessage = (e) => apply(JSON.parse(e.data));
+  ws.onclose = () => { $('#conn').textContent = 'reconnecting...'; setTimeout(connect, 1000); };
+}
+document.querySelectorAll('button[data-t]').forEach(b => b.onclick = () => send('cmd.run', JSON.parse(b.dataset.t)));
+$('#ask').onclick = () => send('cmd.run', {prompt: $('#prompt').value});
+$('#restore').onclick = () => send('cmd.twin_edit', {base_version: twin.version, op:'restore', target:{}});
+connect();
+</script>
+</body>
+</html>
