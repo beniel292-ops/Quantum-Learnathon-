@@ -4,7 +4,7 @@
 An AI agent takes a request in plain English, builds the quantum circuit, picks a real IBM chip for it, fits the
 circuit onto that chip with as few SWAP gates as possible, proves how good that fit is, simulates it with the chip's
 real noise, checks the result, and explains every step. When you break the hardware (cut a link, add noise), the
-agent re-plans on the spot. All of this is shown in a VR lab on a Meta Quest (headset app in [PR #5](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/5), still under review) and in a browser dashboard.
+agent re-plans on the spot. All of this is shown in a VR lab on a Meta Quest (headset app in [PR #5](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/5), merged) and in a browser dashboard.
 
 Everything runs on one laptop: CPU only, no cloud, no GPU, and no LLM required.
 
@@ -87,7 +87,7 @@ More diagrams are in `backend/docs/` and in the project files. The message contr
 | [#2](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/2) **Every diagram box + steps 2, 3, 5** | Qiskit level 3 baseline. Density-matrix simulation with state fidelity and parity. Certified memory. One-command offline pipeline. Optional LLM planner (Ollama or a free OpenAI-compatible API) with template fallback. Live 21-check contract test. First-live-session checklist. Stretch LOD planner. | Memory stores proven bounds (valid on any chip with fewer links) and plans (valid on any chip with more links) in SQLite. The LLM only fills a JSON spec that is strictly checked. The LOD planner is a multiple-choice knapsack solved exactly by dynamic programming, compared with the paper's safe-bound B&B, greedy and distance-only. |
 | [#3](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/3) **City traffic lights** | Toy 7-junction city twin; "where should lights go?" becomes a QUBO, then a QAOA circuit, which is routed, simulated, decoded and checked against brute force. City edits re-plan automatically. Workflow diagram and VR addendum PDF. | Delay model: queues grow with traffic squared; a light gives a fixed wait; two lights on one road add a double stop; new lights cost money. Junction = qubit, road = RZZ gate. QAOA angles (p = 2) are optimised on the laptop with an exact state-vector. All 128 plans are also brute-forced. |
 | [#4](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/4) **Automatic chip choice** | Catalog of 7 IBM fake chips (5 and 7 qubits). The agent picks the chip per request. Clear "too big" error above 7 qubits. | Quick greedy route on every chip, success estimated from that chip's own error rates; the smaller chip wins within 2 points. An edited chip is kept so fault tests stay meaningful. The learned floor is used only on the 7-qubit H shape it was trained on. |
-| [#5](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/5) **VR headset app** (by the VR teammate, open) | The `vr/` client: rooftop scene in a night city, chip table, scoreboard, explanation, agent-loop ring, status pills, controls, billboard with live SWAPs. Input by controllers, hand tracking (pinch, poke) and mouse. Optimistic twin edits with rollback. Optimised vs naive rendering with a live performance overlay. Fully offline. | three.js + WebXR + Vite + TypeScript, runs in the Quest Browser over USB (`adb reverse`), live mode `?source=live` talks to this backend. Summary taken from that PR's own description and README; not yet tested together with the backend. |
+| [#5](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/5) **VR headset app** (by the VR teammate, merged) | The `vr/` client: rooftop scene in a night city, chip table, scoreboard, explanation, agent-loop ring, status pills, controls, billboard with live SWAPs. Input by controllers, hand tracking (pinch, poke) and mouse. Optimistic twin edits with rollback. Optimised vs naive rendering with a live performance overlay. Fully offline. | three.js + WebXR + Vite + TypeScript, runs in the Quest Browser over USB (`adb reverse`), live mode `?source=live` talks to this backend. Checked here: `npm test` 26 passed, type check clean, and `?source=live` connects to this backend's WebSocket. Not yet tried on a real headset with the newest backend messages. |
 | [#6](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/6) **Demo dashboard + this README** | Redesigned browser dashboard with a one-click guided demo and captions, favicon, and this README. | One HTML file, no build step, no dependencies: plain JavaScript + SVG talking to the same WebSocket the VR app will use. The old mock client is still at `/mock`. |
 
 ## 5. Measured results
@@ -136,8 +136,8 @@ Full tables: [`backend/results/EVAL.md`](backend/results/EVAL.md), [`backend/res
 
 ## 7. The VR side: what exists and what is still to build
 
-**The headset app exists in [PR #5](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/5) (folder `vr/`, still
-open).** It was built against the first version of the contract. The backend has grown since then, so a few
+**The headset app exists in [PR #5](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/5) (folder `vr/`, now
+merged).** It was built against the first version of the contract. The backend has grown since then, so a few
 newer messages are not shown in VR yet.
 
 | In the backend (this repo, merged) | In the VR app (PR #5) | Still to do in VR |
@@ -155,74 +155,144 @@ Guides for the VR teammate: [`backend/CONTRACT.md`](backend/CONTRACT.md),
 [`backend/docs/FIRST_LIVE_SESSION.md`](backend/docs/FIRST_LIVE_SESSION.md),
 [`backend/docs/VR-Addendum-City-Room.pdf`](backend/docs/VR-Addendum-City-Room.pdf) and the handbook PDF.
 
-## 8. Setup
+## 8. Setup (from zero, copy-paste)
 
-You need **Python 3.12 or 3.13** (the pinned packages are tested there; do not use 3.14), git, and about 2 GB of disk.
+You need **Python 3.12** (3.13 also works; **not 3.14**, some pinned packages have no wheels for it yet), git,
+Node.js 20 or newer (only for the VR app), and about 2 GB of disk. Run the blocks below once, in order.
 
-**Mac**
+### Mac (Terminal)
 ```bash
-brew install libomp                     # needed by LightGBM on macOS
+# 1. Tools (skip any you already have)
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"   # Homebrew
+brew install git uv libomp node android-platform-tools   # libomp is required by LightGBM; adb comes with platform-tools
+
+# 2. Get the code
+cd ~
 git clone https://github.com/beniel292-ops/Quantum-Learnathon-.git
 cd Quantum-Learnathon-/backend
-python3.12 -m venv .venv                # or: uv venv --python 3.12 .venv
+
+# 3. Python 3.12 environment + packages
+uv venv --python 3.12 .venv
 source .venv/bin/activate
-pip install -r requirements.txt         # or: uv pip install -r requirements.txt
-python -m pytest -q                     # should end with "passed"
+uv pip install -r requirements.txt
+
+# 4. Check it works (should end with "120 passed")
+python -m pytest -q
+
+# 5. VR app packages and its own tests (should end with "26 passed")
+cd ../vr
+npm install
+npm test
 ```
 
-**Windows (PowerShell)**
+### Windows (PowerShell)
 ```powershell
+# 1. Tools (skip any you already have)
+winget install --id Git.Git -e
+winget install --id Python.Python.3.12 -e
+winget install --id OpenJS.NodeJS.LTS -e
+winget install --id Google.PlatformTools -e      # adb (or use the one inside Meta Quest Developer Hub)
+# close and reopen PowerShell so the new tools are on PATH
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned   # lets you activate the venv; answer Y
+
+# 2. Get the code
+cd ~
 git clone https://github.com/beniel292-ops/Quantum-Learnathon-.git
 cd Quantum-Learnathon-\backend
+
+# 3. Python 3.12 environment + packages
 py -3.12 -m venv .venv
-.venv\Scripts\Activate.ps1              # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
+
+# 4. Check it works (should end with "120 passed")
 python -m pytest -q
+
+# 5. VR app packages and its own tests (should end with "26 passed")
+cd ..\vr
+npm install
+npm test
 ```
 
-The trained models are already in `backend/models/`. You only need the offline pipeline to retrain.
+The trained models are already in `backend/models/`; you only need the offline pipeline to retrain.
+To get updates later: `cd ~/Quantum-Learnathon- && git pull`, then repeat step 3 (packages) and `npm install` in `vr/`.
 
 ## 9. Run it: every terminal, copy-paste
 
-Open each terminal in `Quantum-Learnathon-/backend` and activate the venv first:
-Mac `source .venv/bin/activate` · Windows `.venv\Scripts\Activate.ps1`.
+Each block is one terminal window. Start Terminal 1 first and leave it running.
 
-| Terminal | Mac | Windows (PowerShell) |
-|---|---|---|
-| **1. Server** (keep it running) | `uvicorn qforge.server:app --port 8000` | `uvicorn qforge.server:app --port 8000` |
-| **2. Browser dashboard** | `open http://localhost:8000` | `start http://localhost:8000` |
-| **3. Live contract check** (21 checks) | `python tools/contract_check.py` | `python tools\contract_check.py` |
-| **4. Command-line demo** (GHZ, cut, re-route) | `python tools/mock_client.py demo` | `python tools\mock_client.py demo` |
-| Fresh start (forget old events and edits) | `QFORGE_FRESH=1 uvicorn qforge.server:app --port 8000` | `$env:QFORGE_FRESH="1"; uvicorn qforge.server:app --port 8000` |
-| Guided demo starts by itself | `open "http://localhost:8000/#guided"` | `start "http://localhost:8000/#guided"` |
-| Old simple mock client | `open http://localhost:8000/mock` | `start http://localhost:8000/mock` |
+### Mac
+```bash
+# Terminal 1: backend server (leave running; Ctrl+C stops it)
+cd ~/Quantum-Learnathon-/backend && source .venv/bin/activate
+QFORGE_FRESH=1 uvicorn qforge.server:app --host 127.0.0.1 --port 8000   # QFORGE_FRESH=1 = clean start, drop old edits
 
-**Optional: local LLM planner (Ollama).** Install Ollama from ollama.com, then:
+# Terminal 2: browser dashboard (for the monitor and the video)
+open "http://localhost:8000/#guided"      # #guided starts the guided demo; plain http://localhost:8000 to click yourself
+
+# Terminal 3: live contract check (21 checks, should print "21/21 checks passed")
+cd ~/Quantum-Learnathon-/backend && source .venv/bin/activate
+python tools/contract_check.py
+
+# Terminal 4 (optional): command-line demo: GHZ run, cut a link, warm re-route
+cd ~/Quantum-Learnathon-/backend && source .venv/bin/activate
+python tools/mock_client.py demo
+
+# Terminal 5: VR app dev server (leave running)
+cd ~/Quantum-Learnathon-/vr
+npm run dev -- --host --port 5173
+
+# Terminal 6: connect the Quest over USB (run again after unplugging or headset sleep)
+adb devices                    # the Quest must be listed as "device"; accept "Allow USB debugging" inside the headset
+adb reverse tcp:8000 tcp:8000  # headset -> backend
+adb reverse tcp:5173 tcp:5173  # headset -> VR app
+# In the Quest Browser open:  http://localhost:5173/?source=live   then press "Enter VR"
+# Test without a headset in a laptop browser:  open "http://localhost:5173/?source=live"
+```
+
+### Windows (PowerShell)
+```powershell
+# Terminal 1: backend server (leave running; Ctrl+C stops it)
+cd ~\Quantum-Learnathon-\backend; .venv\Scripts\Activate.ps1
+$env:QFORGE_FRESH="1"; uvicorn qforge.server:app --host 127.0.0.1 --port 8000
+
+# Terminal 2: browser dashboard
+start "http://localhost:8000/#guided"
+
+# Terminal 3: live contract check (should print "21/21 checks passed")
+cd ~\Quantum-Learnathon-\backend; .venv\Scripts\Activate.ps1
+python tools\contract_check.py
+
+# Terminal 4 (optional): command-line demo
+cd ~\Quantum-Learnathon-\backend; .venv\Scripts\Activate.ps1
+python tools\mock_client.py demo
+
+# Terminal 5: VR app dev server (leave running)
+cd ~\Quantum-Learnathon-\vr
+npm run dev -- --host --port 5173
+
+# Terminal 6: connect the Quest over USB
+adb devices
+adb reverse tcp:8000 tcp:8000
+adb reverse tcp:5173 tcp:5173
+# if "adb" is not found, use Meta Quest Developer Hub's copy:
+#   & "C:\Program Files\Meta VR Developer Hub\resources\bin\adb.exe" reverse tcp:8000 tcp:8000   (and tcp:5173)
+# In the Quest Browser open:  http://localhost:5173/?source=live   then press "Enter VR"
+```
+
+Other useful addresses: `http://localhost:8000/mock` (old simple mock client), `http://localhost:5173` (VR app replaying
+its recording, no backend needed), `http://localhost:5173/?source=live&emulate=1` (emulated Quest 3 with hands in a
+laptop browser).
+
+**Optional: local LLM planner (Ollama).** Install Ollama from https://ollama.com, then:
 ```bash
 ollama pull qwen2.5:3b
-QFORGE_LLM=ollama uvicorn qforge.server:app --port 8000                     # Mac
-$env:QFORGE_LLM="ollama"; uvicorn qforge.server:app --port 8000             # Windows
+QFORGE_LLM=ollama uvicorn qforge.server:app --port 8000                     # Mac, in Terminal 1 instead
+$env:QFORGE_LLM="ollama"; uvicorn qforge.server:app --port 8000             # Windows, in Terminal 1 instead
 ```
 A free hosted model works too: `QFORGE_LLM=openai`, `QFORGE_LLM_URL=https://api.groq.com/openai/v1`,
 `QFORGE_LLM_API_KEY=<your key>` (set it in the shell; never commit it). If the LLM is slow or wrong, the templates answer.
-
-**VR headset (Quest over USB)**, once PR #5 is merged. This needs Node.js 20+ and `adb`. On Mac, install it with
-`brew install android-platform-tools`. On Windows it comes with Meta Quest Developer Hub, or you can install the Android
-"SDK Platform Tools".
-```bash
-# Terminal 5: VR dev server
-cd Quantum-Learnathon-/vr
-npm install
-npm run dev -- --host --port 5173
-
-# Terminal 6: forward the headset's localhost to the laptop (run again after unplugging or sleep)
-adb devices                              # the Quest should be listed (allow USB debugging in the headset)
-adb reverse tcp:8000 tcp:8000            # backend
-adb reverse tcp:5173 tcp:5173            # VR app
-```
-Then open `http://localhost:5173/?source=live` in the Quest Browser and press **Enter VR**
-(`http://localhost:5173` alone replays the mock recording). On Windows, if `adb` is not on PATH, use the VR README's
-full path: `& "C:\Program Files\Meta VR Developer Hub\resources\bin\adb.exe" reverse tcp:8000 tcp:8000`.
 
 **Retrain (optional, offline, ~10–15 min):**
 ```bash
