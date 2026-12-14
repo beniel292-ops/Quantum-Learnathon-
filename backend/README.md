@@ -12,21 +12,22 @@ Mac / Linux:
 ```bash
 git clone https://github.com/beniel292-ops/Quantum-Learnathon-.git
 cd Quantum-Learnathon-/backend
-python3 -m venv .venv && source .venv/bin/activate
+brew install libomp                          # Mac only: LightGBM needs it
+python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest -q                          # all tests, incl. a live gateway + contract check
 uvicorn qforge.server:app --port 8000        # ws://localhost:8000/ws
 # second terminal (activate the venv again):
 python tools/contract_check.py               # 21 live contract checks against the running server
 python tools/mock_client.py demo             # GHZ-5, cut a link, warm re-route
-# browser: http://localhost:8000  (desktop mock client)
+# browser: http://localhost:8000  (demo dashboard with ▶ Guided demo; old mock client at /mock)
 ```
 
 Windows (PowerShell):
 ```powershell
 git clone https://github.com/beniel292-ops/Quantum-Learnathon-.git
 cd Quantum-Learnathon-\backend
-py -3.13 -m venv .venv
+py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1                   # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 pip install -r requirements.txt
 python -m pytest -q
@@ -134,4 +135,5 @@ About 10 minutes on 4 CPU cores.
   brute-forced instantly, so the quantum path demonstrates the pipeline; it is not faster. Both routers used
   9 SWAPs on it; our route's tie-break gave a slightly higher chance of sampling the best plan (27% vs 26%).
 - LOD numbers use placeholder per-object costs until the headset sends measured `perf.costs`.
-- Built and tested on Python 3.13; the pinned packages also support 3.12.
+- Built and tested on Python 3.13 and 3.12. Do not use 3.14.
+- Full project overview, PR history and every terminal command: the repository root README.

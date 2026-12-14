@@ -97,3 +97,11 @@ def test_http_endpoints(client):
     assert client.get("/health").json()["ok"]
     assert client.get("/twin").json()["twin_id"] == "h7"
     assert client.get("/").status_code == 200
+
+
+def test_demo_dashboard_and_favicon_are_served(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "Guided demo" in r.text and "/favicon.svg" in r.text
+    assert client.get("/mock").status_code == 200
+    f = client.get("/favicon.ico")
+    assert f.status_code == 200 and f.headers["content-type"].startswith("image/svg+xml")
