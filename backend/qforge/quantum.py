@@ -325,4 +325,5 @@ def simulate(logical: QuantumCircuit, routed: Routed, twin_state: dict, shots: i
         "shots": shots,
         "method": "density_matrix",
         "top_counts": dict(sorted(counts.items(), key=lambda kv: -kv[1])[:4]),
+        "counts": dict(counts),
     }

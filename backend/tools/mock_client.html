@@ -10,8 +10,9 @@
   .card { background: #fff; border: 1px solid #dde1e7; border-radius: 8px; padding: 12px; }
   button { margin: 2px; padding: 6px 10px; border: 1px solid #aab3c0; background: #fff; border-radius: 6px; cursor: pointer; }
   button:hover { background: #eef2f7; }
+  #city text { fill: #1d2330; dominant-baseline: central; }
   svg line.up { stroke-width: 6; } svg line.down { stroke: #c0392b; stroke-dasharray: 6 4; stroke-width: 4; }
-  svg circle { fill: #2c3e50; } svg text { fill: #fff; font-size: 12px; text-anchor: middle; dominant-baseline: central; }
+  #chip circle { fill: #2c3e50; } #chip text { fill: #fff; font-size: 12px; text-anchor: middle; dominant-baseline: central; }
   #log { height: 420px; width: 640px; overflow: auto; font: 12px ui-monospace, monospace; white-space: pre-wrap; }
   table { border-collapse: collapse; } td, th { padding: 3px 8px; border-bottom: 1px solid #eee; text-align: left; }
   .stage { display: inline-block; padding: 2px 8px; margin: 2px; border-radius: 10px; background: #e5e8ec; }
@@ -31,6 +32,7 @@
     <button data-t='{"template":"bv","params":{"n":6}}'>Bernstein-Vazirani 6</button>
     <button data-t='{"template":"known_optimal","params":{}}'>Known optimal</button>
     <button data-t='{"template":"heisenberg","params":{"n":7,"steps":2}}'>Heisenberg-7</button>
+    <button data-t='{"template":"city","params":{"p":2}}'>City traffic lights</button>
     <div style="margin-top:6px"><input id="prompt" size="34" value="create a 5-qubit GHZ state"> <button id="ask">Ask</button></div>
     <div style="margin-top:10px"><b>Chip</b> (click a link to cut it) <button id="restore">Restore all</button></div>
     <svg id="chip" width="260" height="230" viewBox="-30 -30 260 230"></svg>
@@ -44,10 +46,15 @@
     <table id="score"><tr><th></th><th>Certified router</th><th>LightSABRE</th></tr></table>
     <div id="explain" style="max-width:420px;margin-top:8px"></div>
   </div>
+  <div class="card">
+    <b>City twin</b> (click a road: traffic x2; click a junction: toggle existing light) <button id="cityRestore">Restore city</button>
+    <svg id="city" width="470" height="300" viewBox="-300 -150 840 520"></svg>
+    <div id="cityResult" style="max-width:330px"></div>
+  </div>
   <div class="card"><b>Events</b><div id="log"></div></div>
 </div>
 <script>
-let ws, twin = null, lastSeq = 0, score = {};
+let ws, twin = null, lastSeq = 0, score = {}, city = null, plan = null;
 const $ = (s) => document.querySelector(s);
 function send(type, payload) { ws.send(JSON.stringify({v:1, seq:0, type, ts:Date.now(), run_id:null, payload})); }
 function color(e) { const t = Math.min(1, e / 0.02); return `rgb(${Math.round(60+180*t)},${Math.round(180-120*t)},90)`; }
@@ -71,6 +78,28 @@ function drawChip() {
     t.setAttribute('x',x); t.setAttribute('y',y); t.textContent = q.id; s.appendChild(t);
   }
 }
+function drawCity() {
+  const s = $('#city'); s.innerHTML = ''; if (!city) return;
+  const J = Object.fromEntries(city.junctions.map(j => [j.id, j]));
+  const lit = new Set(plan && plan.city_version === city.version ? plan.lights : []);
+  const svg = (tag, attrs, text) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, v)); if (text) e.textContent = text; s.appendChild(e); return e; };
+  for (const r of city.roads) {
+    const a = J[r.a].pos, b = J[r.b].pos;
+    const e = svg('line', {x1: a[0], y1: -a[1], x2: b[0], y2: -b[1], stroke: r.open ? '#8899aa' : '#ddd',
+      'stroke-width': Math.max(3, r.flow_vph / 60), 'stroke-dasharray': r.open ? '' : '8 6'});
+    e.style.cursor = 'pointer';
+    e.onclick = () => send('cmd.city_edit', {base_version: city.version, op: 'set_flow', a: r.a, b: r.b, value: Math.min(5000, Math.max(200, r.flow_vph * 2))});
+    svg('text', {x: (a[0] + b[0]) / 2, y: -(a[1] + b[1]) / 2 - 6, 'font-size': 18, fill: '#556'}, r.flow_vph);
+  }
+  for (const j of city.junctions) {
+    const c = svg('circle', {cx: j.pos[0], cy: -j.pos[1], r: 16 + j.load_vph / 80,
+      fill: lit.has(j.id) ? '#2a9d55' : (j.light ? '#e0a030' : '#c9d3dd'), stroke: '#333'});
+    c.style.cursor = 'pointer';
+    c.onclick = () => send('cmd.city_edit', {base_version: city.version, op: 'set_light', junction: j.id, value: j.light ? 0 : 1});
+    svg('text', {x: j.pos[0], y: -j.pos[1] + 50, 'font-size': 20, 'text-anchor': 'middle'}, `${j.name} (q${j.qubit})`);
+  }
+}
 function drawScore() {
   const rows = [['SWAPs','cost'],['CX gates','cx'],['Depth','depth'],['Fidelity','fidelity'],['Success est.','success_estimate'],['Verified','equivalent'],['Time (ms)','time_ms'],['Certificate','cert']];
   const c = score.certified || {}, b = score.lightsabre || {};
@@ -85,6 +114,16 @@ function apply(m) {
   if (m.type !== 'route.progress') $('#log').textContent = `[${m.seq}] ${m.type} ${JSON.stringify(p).slice(0,140)}\n` + $('#log').textContent;
   if (m.type === 'hello') { twin = p.twin; if (!lastSeq) lastSeq = p.last_seq; drawChip(); }
   if (m.type === 'twin.updated') { twin = p.twin; drawChip(); }
+  if (m.type === 'hello' && p.city) { city = p.city; drawCity(); }
+  if (m.type === 'city.layout') { city = p; drawCity(); }
+  if (m.type === 'city.strategy') {
+    plan = p; drawCity();
+    const q = p.quantum.certified || {};
+    $('#cityResult').innerHTML = `<p><b>Lights:</b> ${p.lights.map(i => p.names[i]).join(', ') || 'none'}
+      ${p.matches_exact ? '(= exact best of ' + (2 ** city.junctions.length) + ')' : '(quantum missed; exact shown)'}</p>
+      <p>Average wait ${p.metric.before.avg_wait_s} s &rarr; ${p.metric.after.avg_wait_s} s (${p.metric.saved_pct}% less)</p>
+      <p>Best plan in ${(100 * (q.p_optimal || 0)).toFixed(0)}% of noisy shots (LightSABRE route ${(100 * ((p.quantum.lightsabre || {}).p_optimal || 0)).toFixed(0)}%, noise-free ${(100 * p.qaoa.p_optimal_ideal).toFixed(0)}%)</p>`;
+  }
   if (m.type === 'run.started') { score = {}; drawScore(); $('#explain').textContent = ''; }
   if (m.type === 'route.done' || m.type === 'baseline.done') {
     score[p.router] = Object.assign(score[p.router] || {}, p);
@@ -108,6 +147,7 @@ function connect() {
 }
 document.querySelectorAll('button[data-t]').forEach(b => b.onclick = () => send('cmd.run', JSON.parse(b.dataset.t)));
 $('#ask').onclick = () => send('cmd.run', {prompt: $('#prompt').value});
+$('#cityRestore').onclick = () => send('cmd.city_edit', {base_version: city.version, op: 'restore'});
 $('#restore').onclick = () => send('cmd.twin_edit', {base_version: twin.version, op:'restore', target:{}});
 connect();
 </script>

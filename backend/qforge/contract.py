@@ -21,8 +21,9 @@ PROTOCOL_VERSION = 1
 SERVER_TYPES = (
     "hello", "twin.updated", "run.started", "route.progress", "route.done", "baseline.done",
     "sim.done", "verify.done", "explain.done", "status", "error", "pong", "ping",
+    "city.layout", "city.strategy",
 )
-CLIENT_TYPES = ("cmd.run", "cmd.twin_edit", "cmd.resume", "ping", "pong")
+CLIENT_TYPES = ("cmd.run", "cmd.twin_edit", "cmd.city_edit", "cmd.resume", "ping", "pong")
 STRETCH_TYPES = ("lod.plan",)  # LOD stretch goal: perf.costs and cmd.pose are handled, lod.plan is server-only
 
 STAGES = ("plan", "generate", "simulate", "analyze", "refine", "idle")
@@ -66,7 +67,7 @@ class TwinSnapshot(BaseModel):
 
 # ------------------------------------------------------- client commands
 class CmdRun(BaseModel):
-    template: Optional[str] = None           # ghz | qft | qaoa | bv | known_optimal | heisenberg | random
+    template: Optional[str] = None           # ghz | qft | qaoa | bv | known_optimal | heisenberg | random | city
     params: dict[str, Any] = Field(default_factory=dict)
     prompt: Optional[str] = None             # free text, e.g. "create a 5-qubit GHZ state"
     router_mode: Literal["calibrated", "proven-only"] = "calibrated"
@@ -85,6 +86,15 @@ class CmdTwinEdit(BaseModel):
     op: Literal["cut_link", "set_link_err", "set_qubit_err", "restore"]
     target: TwinEditTarget = Field(default_factory=TwinEditTarget)  # {} with restore = restore all
     value: Optional[float] = None
+
+
+class CmdCityEdit(BaseModel):
+    base_version: Optional[int] = None       # city version the headset saw; stale edits are refused
+    op: Literal["set_flow", "set_light", "restore"]
+    a: Optional[int] = None                  # set_flow: road between junctions a and b
+    b: Optional[int] = None
+    junction: Optional[int] = None           # set_light: junction id
+    value: Optional[float] = None            # set_flow: cars per hour (0 closes the road); set_light: 1 or 0
 
 
 class CmdResume(BaseModel):
@@ -203,6 +213,59 @@ class LodPlan(BaseModel):
     costs: Literal["measured", "placeholder"]
 
 
+# ------------------------------------------------------------------ city
+class Junction(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: int
+    name: str
+    pos: list[float]          # metres, city ground plane (x, y)
+    light: bool               # a traffic light exists today
+    load_vph: int             # cars per hour through the junction
+    qubit: int                # logical qubit that represents it
+    wait_no_light_s: float
+
+
+class Road(BaseModel):
+    a: int
+    b: int
+    flow_vph: int
+    open: bool
+
+
+class CityLayout(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    city_id: str
+    version: int
+    junctions: list[Junction]
+    roads: list[Road]
+    model: dict[str, float]
+    encoding: str
+
+
+class CityMetric(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    avg_wait_s: float
+    total_delay_car_h_per_h: float
+    lights: list[int]
+    per_junction_wait_s: list[float]
+
+
+class CityStrategy(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    city_version: int
+    lights: list[int]                 # junctions with a light in the recommended plan
+    add: list[int]
+    remove: list[int]
+    names: dict[str, str]
+    matches_exact: bool
+    exact: dict[str, Any]             # brute-force answer: lights, cost, method, time_ms
+    qaoa: dict[str, Any]              # p, gammas, betas, p_optimal_ideal, approx_ratio_ideal
+    quantum: dict[str, dict[str, Any]]   # per router: p_optimal, found_optimal, best_sample, approx_ratio, shots
+    metric: dict[str, Any]            # before, after (CityMetric), saved_pct
+    per_junction: list[dict[str, Any]]
+    note: str
+
+
 class Error(BaseModel):
     code: str
     message: str
@@ -216,6 +279,7 @@ PAYLOADS = {
     "status": Status, "error": Error,
     "cmd.run": CmdRun, "cmd.twin_edit": CmdTwinEdit, "cmd.resume": CmdResume,
     "perf.costs": PerfCosts, "cmd.pose": CmdPose, "lod.plan": LodPlan,
+    "cmd.city_edit": CmdCityEdit, "city.layout": CityLayout, "city.strategy": CityStrategy,
 }
 
 
@@ -228,6 +292,11 @@ def validate_message(msg: dict) -> Envelope:
         TwinSnapshot.model_validate(env.payload["twin"])
     if env.type == "hello":
         TwinSnapshot.model_validate(env.payload["twin"])
+        if env.payload.get("city") is not None:
+            CityLayout.model_validate(env.payload["city"])
+    if env.type == "city.strategy":
+        for k in ("before", "after"):
+            CityMetric.model_validate(env.payload["metric"][k])
     return env
 
 

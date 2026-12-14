@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from .circuits import CircuitSpec, validate
 
 WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
-LLM_TEMPLATES = ("ghz", "qft", "qaoa", "bv", "known_optimal", "heisenberg")
+LLM_TEMPLATES = ("ghz", "qft", "qaoa", "bv", "known_optimal", "heisenberg", "city")
 
 SCHEMA = {
     "type": "object",
@@ -50,14 +50,15 @@ SYSTEM = (
     "You turn a request for a quantum circuit into JSON for a 7-qubit chip. Templates: "
     "ghz (entangled GHZ/cat state; shape star or chain), qft (quantum Fourier transform), "
     "qaoa (max-cut; graph ring or random; p layers), bv (Bernstein-Vazirani; secret bitstring of n-1 bits), "
-    "heisenberg (spin chain time evolution; steps), known_optimal (the routing test circuit). "
+    "heisenberg (spin chain time evolution; steps), known_optimal (the routing test circuit), "
+    "city (where to put traffic lights in the 7-junction city twin; p layers 1-3, default 2). "
     "n is the number of qubits, 2 to 7. Reply with JSON only: "
     '{"template": "...", "params": {...}}. If the user gives no size, use n=5.'
 )
 
 ALLOWED = {
     "ghz": {"n", "shape"}, "qft": {"n"}, "qaoa": {"n", "graph", "p"}, "bv": {"n", "secret"},
-    "heisenberg": {"n", "steps"}, "known_optimal": set(),
+    "heisenberg": {"n", "steps"}, "known_optimal": set(), "city": {"p"},
 }
 
 
@@ -74,6 +75,9 @@ def template_plan(prompt: str) -> CircuitSpec:
         p = re.sub(rf"\b{w}\b", str(d), p)
     m = re.search(r"(\d+)\s*-?\s*(?:qubits?|q\b)", p) or re.search(r"\bn\s*=\s*(\d+)", p)
     n = int(m.group(1)) if m else None
+    if any(w in p for w in ("traffic", "city", "junction", "signal light", "police")):
+        pm = re.search(r"\bp\s*=\s*(\d)", p)
+        return CircuitSpec("city", {"p": int(pm.group(1)) if pm else 2})
     if "ghz" in p or "entangle" in p or "cat state" in p:
         shape = "chain" if ("chain" in p or "line" in p or "linear" in p) else "star"
         return CircuitSpec("ghz", {"n": n or 5, "shape": shape})
@@ -153,7 +157,7 @@ def parse_llm_json(text: str) -> CircuitSpec:
         raise ValueError("bad graph")
     if t == "heisenberg" and not 1 <= params.get("steps", 2) <= 4:
         raise ValueError("steps out of range")
-    if t == "qaoa" and not 1 <= params.get("p", 1) <= 3:
+    if t in ("qaoa", "city") and not 1 <= params.get("p", 1) <= 3:
         raise ValueError("p out of range")
     spec = CircuitSpec(t, params)
     validate(spec)          # qubit count fits the chip, template builds

@@ -76,6 +76,7 @@ The LLM only fills in a circuit spec (template + size) that is strictly validate
 | Certified memory (bounds kept after faults) | `qforge/memory.py` | `test_memory.py` |
 | Verifier (equivalence, fidelity, parity) | `qforge/quantum.py` (`verify`, `simulate`) | `test_quantum.py` |
 | Stretch: LOD solver | `qforge/lod/` | `test_lod.py` |
+| City traffic-light twin (QUBO, QAOA, brute-force check) | `qforge/city.py` | `test_city.py` |
 | Offline: solve exactly, train floor, calibrate, model store | `training/pipeline.py`, `models/` | run it |
 | Tests / eval | `tests/`, `training/evaluate.py`, `training/lod_pipeline.py`, `tools/contract_check.py` | |
 Not built: the GNN floor marked "later" on the diagram.
@@ -99,6 +100,7 @@ Not built: the GNN floor marked "later" on the diagram.
 | `qforge/bus.py`, `server.py` | event bus, SQLite event log, FastAPI WebSocket gateway, replay |
 | `training/` | `pipeline.py` (one command), `gen_data.py`, `train.py`, `evaluate.py`, `lod_pipeline.py` |
 | `qforge/lod/` | stretch LOD planner: exact DP (used live), safe-bound B&B, greedy, learned ceiling |
+| `qforge/city.py` | city twin: delay model, QUBO, QAOA angles, decode, brute-force check, city explanations |
 | `qforge/memory.py` | certified memory: proven bounds and plans reused across link faults |
 | `results/EVAL.md`, `results/LOD_EVAL.md` | measured results |
 
@@ -123,5 +125,8 @@ About 10 minutes on 4 CPU cores.
   largest connected part of the chip.
 - Noise model: depolarizing CX/SX errors + readout error from the twin; no T1/T2 relaxation.
 - LLM planner tested only against mocked Ollama / OpenAI-style endpoints here; try it with a real model before the demo.
+- The city twin is a toy: made-up flows and a simple delay model, not real traffic data. 128 plans are
+  brute-forced instantly, so the quantum path demonstrates the pipeline; it is not faster. Both routers used
+  9 SWAPs on it; our route's tie-break gave a slightly higher chance of sampling the best plan (27% vs 26%).
 - LOD numbers use placeholder per-object costs until the headset sends measured `perf.costs`.
 - Built and tested on Python 3.13; the pinned packages also support 3.12.

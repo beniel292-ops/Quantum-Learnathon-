@@ -14,9 +14,9 @@ Code: `qforge/contract.py` (pydantic models, `validate_message`). Recorded examp
 ## Server -> headset
 | type | payload |
 |---|---|
-| `hello` | `protocol`, `server`, `twin` (full snapshot), `last_seq`, `templates`, `router_mode` (`calibrated`/`proven-only`), `delta`, `model` (which calibrated model is loaded, or null) |
+| `hello` | `protocol`, `server`, `twin` (full snapshot), `last_seq`, `templates`, `router_mode` (`calibrated`/`proven-only`), `delta`, `model` (which calibrated model is loaded, or null), `city` (city layout, same shape as `city.layout`) |
 | `twin.updated` | `version`, `base_version`, `edit` {op,target,value?}, `kind` (`topology_down`/`topology_up`/`noise`), `components` (connected parts), `split`, `twin` (full snapshot) |
-| `run.started` | `template`, `params`, `prompt?`, `n_qubits`, `gates_2q`, `routers`, `twin_version`, `mode`; on a re-route also `reroute_of`, `reason` |
+| `run.started` | `template`, `params`, `prompt?`, `n_qubits`, `gates_2q`, `routers`, `twin_version`, `mode`; on a re-route also `reroute_of`, `reason`; for the city template also `city_version` |
 | `route.progress` | `router`, `candidates` (≤20 × {`path`: [[a,b],...] SWAP links, `cost`}), `nodes`, `best` (null until a plan exists) |
 | `route.done` | `router`:"certified", `cost` (SWAPs), `proven_lower_bound`, `guarantee` {`mode`: proven/calibrated/anytime, `delta`}, `initial_layout`, `swaps`, `final_layout`, `cx`, `depth`, `nodes`, `time_ms`, `reroute`, `previous_cost`, `warm`, `tie_break`, `memory` {`lower_bound`, `plan_reused`, `entries`} |
 | `baseline.done` | `router`: "lightsabre" (Qiskit default, level 2) or "qiskit-l3" (level 3), `label`, `cost`, `initial_layout`, `swaps`, `final_layout`, `cx`, `depth`, `time_ms`. Two events per run; a two-column scoreboard can ignore `qiskit-l3` |
@@ -39,8 +39,25 @@ Error codes: `bad_message`, `bad_version`, `bad_request`, `unknown_type`, `stale
 | `cmd.resume` | `last_seq` |
 | `ping` / `pong` | `{}` |
 
-Templates: `ghz` {n, shape: star|chain}, `qft` {n}, `qaoa` {n, p, graph: ring|random, seed}, `bv` {n, secret}, `known_optimal` {}, `heisenberg` {n, steps}, `random` {n, m, seed}.
+Templates: `ghz` {n, shape: star|chain}, `qft` {n}, `qaoa` {n, p, graph: ring|random, seed}, `bv` {n, secret}, `known_optimal` {}, `heisenberg` {n, steps}, `random` {n, m, seed}, `city` {p: 1-3, default 2}.
 After a topology or noise edit the backend re-routes the last circuit automatically (a new run with `reroute_of`).
+
+## City traffic-light twin (implemented)
+A toy 7-junction city. The question "where should the police add traffic lights?" becomes a QUBO, then a
+QAOA circuit (junction i = logical qubit i, open road = one RZZ gate), routed, simulated and decoded by the
+normal agent loop. Every answer is also checked by brute force (128 plans); no quantum speed-up is claimed.
+
+| direction | type | payload |
+|---|---|---|
+| headset -> server | `cmd.run` | `{"template": "city", "params": {"p": 2}}` or a prompt like "where should the police add traffic lights?" |
+| headset -> server | `cmd.city_edit` | `base_version`, `op`: `set_flow` (`a`, `b` junctions of a road, `value` cars/hour, 0 closes it), `set_light` (`junction`, `value` 1/0 = a light exists today), `restore`. If the last run was the city, it is planned again automatically |
+| server -> headset | `city.layout` | `city_id`, `version`, `junctions` [{`id`, `name`, `pos` [x,y] metres, `light`, `load_vph`, `qubit`, `wait_no_light_s`}], `roads` [{`a`, `b`, `flow_vph`, `open`}], `model` (delay-model constants), `encoding`. Sent on every city edit and at the start of each city run |
+| server -> headset | `city.strategy` | `city_version`, `lights` (junction ids with a light in the plan), `add`, `remove`, `names`, `matches_exact`, `exact` {`lights`, `cost`, `method`, `time_ms`}, `qaoa` {`p`, `gammas`, `betas`, `p_optimal_ideal`, `approx_ratio_ideal`}, `quantum` {router: {`p_optimal`, `found_optimal`, `best_sample`, `approx_ratio`, `shots`}}, `metric` {`before`, `after` (each `avg_wait_s`, `total_delay_car_h_per_h`, `lights`, `per_junction_wait_s`, `double_stops_cars_per_h`), `saved_pct`}, `per_junction` [{`id`, `name`, `load_vph`, `light_before`, `light_after`, `wait_before_s`, `wait_after_s`}], `note` |
+
+Order in a city run: `status(plan)`, `city.layout`, `run.started`, routing events, `sim.done` ×3, `city.strategy`,
+`verify.done` ×3, `explain.done` (city sentences first, then the routing story).
+City error codes: `stale_version`, `bad_target`, `bad_request`.
+Fixtures: `fixtures/city_toy7.json` (layout), `fixtures/run_city_traffic.jsonl` (plan, then Harbour Bridge traffic doubles: the light moves from Riverside to Harbour Bridge).
 
 ## LOD stretch goal (implemented)
 | direction | type | payload |

@@ -1,0 +1,155 @@
+{
+  "city_id": "toy-city-7",
+  "version": 1,
+  "junctions": [
+    {
+      "id": 0,
+      "name": "Market Square",
+      "pos": [
+        0.0,
+        0.0
+      ],
+      "light": false,
+      "load_vph": 1050,
+      "qubit": 0,
+      "wait_no_light_s": 34.6
+    },
+    {
+      "id": 1,
+      "name": "Station Road",
+      "pos": [
+        220.0,
+        40.0
+      ],
+      "light": false,
+      "load_vph": 1000,
+      "qubit": 1,
+      "wait_no_light_s": 31.8
+    },
+    {
+      "id": 2,
+      "name": "School Lane",
+      "pos": [
+        -200.0,
+        90.0
+      ],
+      "light": false,
+      "load_vph": 375,
+      "qubit": 2,
+      "wait_no_light_s": 7.9
+    },
+    {
+      "id": 3,
+      "name": "Hospital Gate",
+      "pos": [
+        90.0,
+        -170.0
+      ],
+      "light": false,
+      "load_vph": 700,
+      "qubit": 3,
+      "wait_no_light_s": 17.6
+    },
+    {
+      "id": 4,
+      "name": "Harbour Bridge",
+      "pos": [
+        420.0,
+        -60.0
+      ],
+      "light": false,
+      "load_vph": 700,
+      "qubit": 4,
+      "wait_no_light_s": 17.6
+    },
+    {
+      "id": 5,
+      "name": "Riverside",
+      "pos": [
+        260.0,
+        -260.0
+      ],
+      "light": false,
+      "load_vph": 850,
+      "qubit": 5,
+      "wait_no_light_s": 24.1
+    },
+    {
+      "id": 6,
+      "name": "Old Mill",
+      "pos": [
+        -120.0,
+        -300.0
+      ],
+      "light": false,
+      "load_vph": 475,
+      "qubit": 6,
+      "wait_no_light_s": 10.3
+    }
+  ],
+  "roads": [
+    {
+      "a": 0,
+      "b": 1,
+      "flow_vph": 900,
+      "open": true
+    },
+    {
+      "a": 0,
+      "b": 2,
+      "flow_vph": 500,
+      "open": true
+    },
+    {
+      "a": 0,
+      "b": 3,
+      "flow_vph": 700,
+      "open": true
+    },
+    {
+      "a": 1,
+      "b": 3,
+      "flow_vph": 300,
+      "open": true
+    },
+    {
+      "a": 1,
+      "b": 4,
+      "flow_vph": 800,
+      "open": true
+    },
+    {
+      "a": 3,
+      "b": 5,
+      "flow_vph": 400,
+      "open": true
+    },
+    {
+      "a": 4,
+      "b": 5,
+      "flow_vph": 600,
+      "open": true
+    },
+    {
+      "a": 5,
+      "b": 6,
+      "flow_vph": 700,
+      "open": true
+    },
+    {
+      "a": 2,
+      "b": 6,
+      "flow_vph": 250,
+      "open": true
+    }
+  ],
+  "model": {
+    "free_s": 4.0,
+    "k_s": 40.0,
+    "capacity_vph": 1200.0,
+    "signal_s": 15.0,
+    "stop_start_s": 8.0,
+    "light_cost": 3000.0
+  },
+  "encoding": "junction i = logical qubit i; open road = one RZZ gate; bit 1 = traffic light"
+}
