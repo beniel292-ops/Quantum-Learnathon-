@@ -6,21 +6,79 @@ Qiskit's LightSABRE as the baseline, an Aer noisy simulator, an exact verifier, 
 re-routing after a fault, and the WebSocket gateway the VR app talks to.
 Runs on one laptop: CPU only, no cloud, no GPU, no LLM required.
 
-## Run it
+## Run it (copy-paste)
 
+Mac / Linux:
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
+git clone https://github.com/beniel292-ops/Quantum-Learnathon-.git
+cd Quantum-Learnathon-/backend
+python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn qforge.server:app --port 8000          # ws://localhost:8000/ws
-# open http://localhost:8000 for the desktop mock client (buttons, chip, scoreboard)
-python tools/mock_client.py demo                # GHZ-5, cut link 5-6, warm re-route
-python -m pytest -q                             # 73 tests
+python -m pytest -q                          # all tests, incl. a live gateway + contract check
+uvicorn qforge.server:app --port 8000        # ws://localhost:8000/ws
+# second terminal (activate the venv again):
+python tools/contract_check.py               # 21 live contract checks against the running server
+python tools/mock_client.py demo             # GHZ-5, cut a link, warm re-route
+# browser: http://localhost:8000  (desktop mock client)
 ```
 
-Headset over USB: `adb reverse tcp:8000 tcp:8000`.
-Env vars: `QFORGE_DB` (SQLite event log path), `QFORGE_FRESH=1` (start from the calibration snapshot),
-`QFORGE_PROVEN_ONLY=1` (no learned floor), `QFORGE_CALIBRATION=joint|per_depth` (default joint: fastest that kept the 5% promise),
-`QFORGE_OLLAMA_URL` / `QFORGE_OLLAMA_MODEL` (optional local LLM planner; templates work without it).
+Windows (PowerShell):
+```powershell
+git clone https://github.com/beniel292-ops/Quantum-Learnathon-.git
+cd Quantum-Learnathon-\backend
+py -3.13 -m venv .venv
+.venv\Scripts\Activate.ps1                   # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -r requirements.txt
+python -m pytest -q
+uvicorn qforge.server:app --port 8000
+# second window: .venv\Scripts\Activate.ps1 ; python tools\contract_check.py ; python tools\mock_client.py demo
+```
+
+Offline pipeline (trained models are already committed; run this only to retrain):
+```bash
+python training/pipeline.py --quick          # ~2 min smoke run
+python training/pipeline.py --eval           # full: solve exactly -> train floor -> calibrate -> models/ + manifest (+ results/EVAL.md), ~10-15 min
+python training/lod_pipeline.py              # LOD stretch: train + calibrate ceiling, compare with exact DP / greedy -> results/LOD_EVAL.md
+```
+The server loads `models/floor_model.py` + `models/calibration.json` at startup and reports `models/manifest.json` in `hello.model`.
+
+Headset over USB: `adb reverse tcp:8000 tcp:8000`. First session with the VR teammate: [docs/FIRST_LIVE_SESSION.md](docs/FIRST_LIVE_SESSION.md).
+
+### Settings (environment variables)
+| variable | default | meaning |
+|---|---|---|
+| `QFORGE_DB` | `qforge_events.sqlite` | SQLite event log + certified memory |
+| `QFORGE_FRESH=1` | off | start from the calibration snapshot |
+| `QFORGE_CALIBRATION` | `joint` | `joint`, `per_depth`, `per_node` |
+| `QFORGE_PROVEN_ONLY=1` | off | exact search without the learned floor |
+| `QFORGE_LLM` | `off` | `off` (templates), `ollama` (local), `openai` (any OpenAI-compatible free tier, e.g. Groq) |
+| `QFORGE_LLM_URL` | Ollama `http://localhost:11434`, openai `https://api.groq.com/openai/v1` | endpoint |
+| `QFORGE_LLM_MODEL` | `qwen2.5:3b` / `llama-3.1-8b-instant` | model name |
+| `QFORGE_LLM_API_KEY` | none | key for the hosted option; set it in the shell, never commit it |
+| `QFORGE_LLM_TIMEOUT_S` | 8 | after this, or on any bad answer, the template planner is used |
+
+Local LLM example: `ollama pull qwen2.5:3b` then `QFORGE_LLM=ollama uvicorn qforge.server:app --port 8000`
+(PowerShell: `$env:QFORGE_LLM="ollama"; uvicorn qforge.server:app --port 8000`).
+The LLM only fills in a circuit spec (template + size) that is strictly validated; it never touches routing.
+
+## Architecture diagram, box by box
+| diagram box | code | test |
+|---|---|---|
+| Gateway + command handler | `qforge/server.py`, `qforge/contract.py` | `test_server.py`, `test_contract.py`, `test_live_e2e.py` |
+| Event bus + SQLite log (replay, resume) | `qforge/bus.py` | `test_server.py` |
+| Planner (templates, LLM optional) | `qforge/planner.py` | `test_planner.py` (LLM via mocked endpoint) |
+| Orchestrator (thin LangGraph) | `qforge/orchestrator.py` | `test_server.py` |
+| Explainer | `qforge/explain.py` | `test_server.py` |
+| Digital twin | `qforge/twin.py` | `test_twin.py` |
+| Certified router (exact B&B + learned floor) | `qforge/router/` | `test_router.py`, `test_learned.py` |
+| Baselines: LightSABRE + Qiskit level 3 | `qforge/quantum.py` (`lightsabre`) | `test_quantum.py` |
+| Simulator (Aer density matrix + noise) | `qforge/quantum.py` (`simulate`) | `test_quantum.py` |
+| Certified memory (bounds kept after faults) | `qforge/memory.py` | `test_memory.py` |
+| Verifier (equivalence, fidelity, parity) | `qforge/quantum.py` (`verify`, `simulate`) | `test_quantum.py` |
+| Stretch: LOD solver | `qforge/lod/` | `test_lod.py` |
+| Offline: solve exactly, train floor, calibrate, model store | `training/pipeline.py`, `models/` | run it |
+| Tests / eval | `tests/`, `training/evaluate.py`, `training/lod_pipeline.py`, `tools/contract_check.py` | |
+Not built: the GNN floor marked "later" on the diagram.
 
 ## For the VR teammate
 - Contract: [CONTRACT.md](CONTRACT.md) (code: `qforge/contract.py`).
@@ -39,10 +97,12 @@ Env vars: `QFORGE_DB` (SQLite event log path), `QFORGE_FRESH=1` (start from the 
 | `qforge/orchestrator.py` | agent loop Plan, Generate, Simulate, Analyze, Refine (LangGraph, plain-Python fallback) |
 | `qforge/planner.py`, `explain.py` | template planner (LLM optional), explanations from the search trace |
 | `qforge/bus.py`, `server.py` | event bus, SQLite event log, FastAPI WebSocket gateway, replay |
-| `training/` | `gen_data.py` (solved instances), `train.py` (fit + calibrate), `evaluate.py` |
-| `results/EVAL.md` | measured results |
+| `training/` | `pipeline.py` (one command), `gen_data.py`, `train.py`, `evaluate.py`, `lod_pipeline.py` |
+| `qforge/lod/` | stretch LOD planner: exact DP (used live), safe-bound B&B, greedy, learned ceiling |
+| `qforge/memory.py` | certified memory: proven bounds and plans reused across link faults |
+| `results/EVAL.md`, `results/LOD_EVAL.md` | measured results |
 
-## Train and evaluate again
+## Train and evaluate step by step (what `pipeline.py` runs)
 ```bash
 python training/gen_data.py train 0 800 8
 python training/gen_data.py calib 10000 1200 0
@@ -62,4 +122,6 @@ About 10 minutes on 4 CPU cores.
 - Qiskit's Sabre crashes (Rust panic) on a disconnected coupling map, so the baseline runs on the
   largest connected part of the chip.
 - Noise model: depolarizing CX/SX errors + readout error from the twin; no T1/T2 relaxation.
+- LLM planner tested only against mocked Ollama / OpenAI-style endpoints here; try it with a real model before the demo.
+- LOD numbers use placeholder per-object costs until the headset sends measured `perf.costs`.
 - Built and tested on Python 3.13; the pinned packages also support 3.12.

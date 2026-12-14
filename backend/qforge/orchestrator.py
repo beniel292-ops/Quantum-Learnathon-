@@ -23,6 +23,7 @@ from . import quantum as Q
 from .bus import EventBus
 from .circuits import build, two_qubit_gates
 from .explain import explain
+from .memory import CertifiedMemory
 from .planner import plan as plan_cmd
 from .router.bnb import RouteResult, best_fidelity_plan, replay_plan, solve
 from .router.problem import RoutingProblem
@@ -47,6 +48,8 @@ class AgentState(TypedDict, total=False):
     time_limit: float
     reroute_text: Optional[str]
     final_labels: list
+    baselines: list
+    sims: dict
     final_text: Optional[str]
 
 
@@ -58,6 +61,7 @@ class Engine:
         self.lock = threading.Lock()       # one heavy job at a time
         self.twin_lock = threading.Lock()
         self.last: Optional[dict] = None   # context of the last successful run
+        self.memory = CertifiedMemory(bus.log)
         self.graph_run, self.graph_reroute = build_graphs(self)
 
     # ---------------------------------------------------------------- utils
@@ -133,15 +137,17 @@ class Engine:
         rid = st["run_id"]
         self.status(rid, "plan", mode=st["mode"])
         try:
-            spec, planner = plan_cmd(st["cmd"])
+            pr = plan_cmd(st["cmd"])
         except Exception as e:
             self.bus.publish("error", {"code": "bad_request", "message": str(e), "command": st["cmd"]}, rid)
             return {"failed": True}
+        spec, planner = pr.spec, pr.planner
         labels = ["using template"] if planner == "template" and st["cmd"].get("prompt") else []
         if st["mode"] == "proven-only" or self.floor is None:
             labels.append("proven-only")
-        self.status(rid, "plan", labels=labels, planner=planner, mode=st["mode"] if self.floor else "proven-only",
-                    text=f"{spec.template} {spec.params}")
+        text = f"{spec.template} {spec.params}" + (f" ({pr.note})" if pr.note else "")
+        self.status(rid, "plan", labels=labels, planner=planner,
+                    mode=st["mode"] if self.floor else "proven-only", text=text)
         return {"spec": spec, "planner": planner}
 
     def n_generate(self, st: AgentState) -> dict:
@@ -173,15 +179,17 @@ class Engine:
 
         floor = self.floor_for(st["mode"])
         delta = floor.guarantee_delta if floor else None
-        incumbent, hint, warm = None, 0, False
+        incumbent, warm = None, False
+        # certified memory: proven bounds from larger link sets, plans from smaller ones
+        hint = self.memory.lower_bound(qc.num_qubits, gates, edges)
+        mem_plan = self.memory.best_plan(qc.num_qubits, gates, edges)
         if rr and self.last:
             old = self.last["result"]
-            incumbent = (old.initial_layout, old.swaps)
+            if replay_plan(prob, old.initial_layout, old.swaps) is not None:
+                incumbent = (old.initial_layout, old.swaps)
             warm = True
-            if rr["kind"] == "topology_down":
-                hint = old.proven_lower_bound     # costs can only rise when links go away
-            if rr["kind"] == "noise" and replay_plan(prob, old.initial_layout, old.swaps) is not None:
-                hint = old.proven_lower_bound     # same graph: same optimum
+        if mem_plan is not None and (incumbent is None or mem_plan[2] < len(incumbent[1])):
+            incumbent = (mem_plan[0], mem_plan[1])
         t0 = time.perf_counter()
 
         def progress(p):
@@ -203,6 +211,8 @@ class Engine:
                 res.initial_layout, res.swaps = tuple(fb[0]), [tuple(e) for e in fb[1]]
                 tie = {"objective": "fewest SWAPs, then highest success estimate", "complete": fb[3]}
         res.time_ms = (time.perf_counter() - t0) * 1000
+        self.memory.record(qc.num_qubits, gates, edges, res.cost, res.proven_lower_bound,
+                           res.initial_layout, res.swaps)
         routed = Q.build_routed(qc, self.twin.n_qubits, edges, res.initial_layout, res.swaps)
         m = Q.metrics(routed)
         self.bus.publish("route.done", {
@@ -212,43 +222,56 @@ class Engine:
             "cx": m["cx"], "depth": m["depth"], "nodes": res.nodes, "time_ms": round(res.time_ms, 1),
             "reroute": bool(rr), "previous_cost": self.last["result"].cost if rr and self.last else None,
             "warm": warm, "tie_break": tie,
+            "memory": {"lower_bound": hint, "plan_reused": incumbent is not None and mem_plan is not None
+                       and incumbent[1] == mem_plan[1], "entries": len(self.memory)},
         }, rid)
-        t1 = time.perf_counter()
-        try:
-            sab = Q.lightsabre(qc, self.twin.n_qubits, edges)
-            sm = Q.metrics(sab)
-            self.bus.publish("baseline.done", {
-                "router": "lightsabre", "cost": sab.swaps, "initial_layout": list(sab.initial_l2p),
-                "swaps": [list(e) for e in sab.swap_edges], "final_layout": sab.final_wire[:qc.num_qubits],
-                "cx": sm["cx"], "depth": sm["depth"], "time_ms": round((time.perf_counter() - t1) * 1000, 1),
-            }, rid)
-        except Exception as e:
-            sab = None
-            self.bus.publish("error", {"code": "baseline_failed", "message": f"LightSABRE failed: {e}",
-                                       "command": None}, rid)
-        return {"qc": qc, "prob": prob, "result": res, "routed": routed, "sabre_routed": sab}
+        baselines = []
+        for name, level, label in (("lightsabre", 2, "LightSABRE (Qiskit default, level 2)"),
+                                   ("qiskit-l3", 3, "Qiskit level 3 (Sabre, more trials)")):
+            t1 = time.perf_counter()
+            try:
+                b = Q.lightsabre(qc, self.twin.n_qubits, edges, optimization_level=level)
+                b.router = name
+                bm = Q.metrics(b)
+                self.bus.publish("baseline.done", {
+                    "router": name, "label": label, "cost": b.swaps, "initial_layout": list(b.initial_l2p),
+                    "swaps": [list(e) for e in b.swap_edges], "final_layout": b.final_wire[:qc.num_qubits],
+                    "cx": bm["cx"], "depth": bm["depth"], "time_ms": round((time.perf_counter() - t1) * 1000, 1),
+                }, rid)
+                baselines.append(b)
+            except Exception as e:
+                self.bus.publish("error", {"code": "baseline_failed", "message": f"{label} failed: {e}",
+                                           "command": None}, rid)
+        sab = next((b for b in baselines if b.router == "lightsabre"), None)
+        return {"qc": qc, "prob": prob, "result": res, "routed": routed, "sabre_routed": sab,
+                "baselines": baselines}
 
     def n_simulate(self, st: AgentState) -> dict:
         rid = st["run_id"]
         self.status(rid, "simulate")
         _, snap = self.edges()
-        for r in (st["routed"], st.get("sabre_routed")):
-            if r is None:
-                continue
+        sims = {}
+        for r in [st["routed"], *st.get("baselines", [])]:
             s = Q.simulate(st["qc"], r, snap)
-            self.bus.publish("sim.done", {k: s[k] for k in ("router", "fidelity", "success_estimate", "shots")}, rid)
-        return {}
+            sims[r.router] = s
+            self.bus.publish("sim.done", {k: s[k] for k in ("router", "fidelity", "state_fidelity", "success_estimate",
+                                                            "parity", "shots", "method")}, rid)
+        return {"sims": sims}
 
     def n_analyze(self, st: AgentState) -> dict:
         rid = st["run_id"]
         self.status(rid, "analyze")
         edges, _ = self.edges()
-        for r in (st["routed"], st.get("sabre_routed")):
-            if r is None:
-                continue
+        sims = st.get("sims") or {}
+        for r in [st["routed"], *st.get("baselines", [])]:
             v = Q.verify(st["qc"], r, edges)
-            self.bus.publish("verify.done", {"router": v["router"], "equivalent": v["equivalent"],
-                                             "adjacency_ok": v["adjacency_ok"]}, rid)
+            sm = sims.get(r.router, {})
+            par = sm.get("parity")
+            self.bus.publish("verify.done", {
+                "router": v["router"], "equivalent": v["equivalent"], "adjacency_ok": v["adjacency_ok"],
+                "fidelity": sm.get("fidelity"), "state_fidelity": sm.get("state_fidelity"),
+                "parity": par, "parity_ok": None if not par else abs(par["ideal"] - par["measured"]) < 0.1,
+            }, rid)
         sab = st.get("sabre_routed")
         rr = st.get("reroute")
         rtext = None

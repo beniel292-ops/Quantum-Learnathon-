@@ -1,0 +1,23 @@
+{
+  "created": "2026-12-14T06:15:00",
+  "model": "LightGBM regressor, compiled to Python (models/floor_model.py)",
+  "delta": 0.05,
+  "levels": 10,
+  "train_rows": 4503,
+  "calibration_instances": 1117,
+  "heldout_mae": 0.6222659373714912,
+  "quick": false,
+  "per_depth_margins": [
+    3.5551335553290198,
+    2.0818455772952964,
+    1.5731708971612832,
+    1.793235114239219,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity
+  ],
+  "joint_q": 2.311867091260876
+}

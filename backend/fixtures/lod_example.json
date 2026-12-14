@@ -1,0 +1,346 @@
+{
+ "cmd.pose": {
+  "v": 1,
+  "seq": 0,
+  "type": "cmd.pose",
+  "ts": 0,
+  "run_id": null,
+  "payload": {
+   "pos": [
+    0,
+    1.6,
+    0
+   ],
+   "forward": [
+    0,
+    -0.3,
+    1
+   ],
+   "fov_deg": 100,
+   "objects": [
+    {
+     "id": "q0",
+     "type": "qubit",
+     "pos": [
+      0.0,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "id": "q1",
+     "type": "qubit",
+     "pos": [
+      0.1,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "id": "q2",
+     "type": "qubit",
+     "pos": [
+      0.2,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "id": "q3",
+     "type": "qubit",
+     "pos": [
+      0.30000000000000004,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "id": "q4",
+     "type": "qubit",
+     "pos": [
+      0.4,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "id": "q5",
+     "type": "qubit",
+     "pos": [
+      0.5,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "id": "q6",
+     "type": "qubit",
+     "pos": [
+      0.6000000000000001,
+      1.0,
+      1.0
+     ]
+    },
+    {
+     "id": "l0",
+     "type": "link",
+     "pos": [
+      0.0,
+      1.0,
+      1.0
+     ],
+     "route": true
+    },
+    {
+     "id": "l1",
+     "type": "link",
+     "pos": [
+      0.1,
+      1.0,
+      1.0
+     ],
+     "route": true
+    },
+    {
+     "id": "l2",
+     "type": "link",
+     "pos": [
+      0.2,
+      1.0,
+      1.0
+     ],
+     "route": false
+    },
+    {
+     "id": "l3",
+     "type": "link",
+     "pos": [
+      0.30000000000000004,
+      1.0,
+      1.0
+     ],
+     "route": false
+    },
+    {
+     "id": "l4",
+     "type": "link",
+     "pos": [
+      0.4,
+      1.0,
+      1.0
+     ],
+     "route": false
+    },
+    {
+     "id": "l5",
+     "type": "link",
+     "pos": [
+      0.5,
+      1.0,
+      1.0
+     ],
+     "route": false
+    },
+    {
+     "id": "t0",
+     "type": "label",
+     "pos": [
+      0.0,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t1",
+     "type": "label",
+     "pos": [
+      0.1,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t2",
+     "type": "label",
+     "pos": [
+      0.2,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t3",
+     "type": "label",
+     "pos": [
+      0.30000000000000004,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t4",
+     "type": "label",
+     "pos": [
+      0.4,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t5",
+     "type": "label",
+     "pos": [
+      0.5,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t6",
+     "type": "label",
+     "pos": [
+      0.6000000000000001,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t7",
+     "type": "label",
+     "pos": [
+      0.7000000000000001,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t8",
+     "type": "label",
+     "pos": [
+      0.8,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t9",
+     "type": "label",
+     "pos": [
+      0.9,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t10",
+     "type": "label",
+     "pos": [
+      1.0,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t11",
+     "type": "label",
+     "pos": [
+      1.1,
+      1.2,
+      1.0
+     ]
+    },
+    {
+     "id": "t12",
+     "type": "label",
+     "pos": [
+      1.2000000000000002,
+      1.2,
+      1.0
+     ]
+    }
+   ]
+  }
+ },
+ "lod.plan": {
+  "v": 1,
+  "seq": 0,
+  "type": "lod.plan",
+  "ts": 0,
+  "run_id": null,
+  "payload": {
+   "plan_id": "lod-1",
+   "levels": {
+    "q6": 0,
+    "q5": 0,
+    "q4": 0,
+    "q3": 0,
+    "q2": 0,
+    "q1": 0,
+    "q0": 0,
+    "t12": 0,
+    "t11": 0,
+    "t10": 0,
+    "t9": 0,
+    "t8": 0,
+    "t7": 0,
+    "t6": 0,
+    "t5": 0,
+    "t4": 0,
+    "t3": 0,
+    "t2": 0,
+    "t1": 0,
+    "t0": 0,
+    "l5": 0,
+    "l4": 0,
+    "l3": 0,
+    "l2": 0,
+    "l1": 0,
+    "l0": 0
+   },
+   "predicted_ms": 2.14,
+   "budget_ms": 4.0,
+   "quality": 12.2218,
+   "solver": "exact-dp",
+   "guarantee": {
+    "mode": "proven",
+    "delta": 0.0
+   },
+   "solve_ms": 58.0,
+   "costs": "placeholder"
+  }
+ },
+ "perf.costs_example": {
+  "v": 1,
+  "seq": 0,
+  "type": "perf.costs",
+  "ts": 0,
+  "run_id": null,
+  "payload": {
+   "budget_ms": 4.0,
+   "types": {
+    "qubit": [
+     {
+      "quality": 1.0,
+      "gpu_ms": 0.06,
+      "overhead_ms": 0.2
+     },
+     {
+      "quality": 0.65,
+      "gpu_ms": 0.025,
+      "overhead_ms": 0.12
+     },
+     {
+      "quality": 0.3,
+      "gpu_ms": 0.008,
+      "overhead_ms": 0.06
+     },
+     {
+      "quality": 0,
+      "gpu_ms": 0,
+      "overhead_ms": 0
+     }
+    ]
+   }
+  }
+ }
+}
