@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Q-Forge XR</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f16; color: #dfe6f0; font-family: system-ui, sans-serif; }
+      #app { position: fixed; inset: 0; }
+      #info { position: fixed; top: 12px; left: 12px; font-size: 13px; line-height: 1.5; opacity: 0.85; max-width: 520px; }
+      #info b { color: #7fe3ff; }
+      #info button { margin-top: 6px; background: #1d2633; color: #dfe6f0; border: 1px solid #34404f; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="info">
+      <b>Q-Forge XR</b> · desktop mirror (drag to orbit, scroll to zoom)<br />
+      Click a link or qubit for the link menu · keys: <b>m</b> mock/live · <b>n</b> naive/optimized · <b>r</b> replay · <b>p</b> perf test · <b>d</b> download perf logs<br />
+      <button id="download-perf" type="button">Download perf logs</button>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,29 @@
+{
+  "name": "qforge-vr",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "assets": "tsx assets/build-glb.ts",
+    "fixtures": "tsx tools/make-fake-fixtures.ts"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "troika-three-text": "^0.54.0"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "iwer": "^2.9.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
