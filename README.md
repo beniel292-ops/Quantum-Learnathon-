@@ -174,7 +174,7 @@ cd Quantum-Learnathon-/backend
 # 3. Python 3.12 environment + packages
 uv venv --python 3.12 .venv
 source .venv/bin/activate
-uv pip install -r requirements.txt
+uv pip install --only-binary :all: -r requirements.txt   # wheels only, nothing to compile
 
 # 4. Check it works (should end with "120 passed")
 python -m pytest -q
@@ -204,7 +204,7 @@ cd Quantum-Learnathon-\backend
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+pip install --only-binary :all: -r requirements.txt
 
 # 4. Check it works (should end with "120 passed")
 python -m pytest -q
