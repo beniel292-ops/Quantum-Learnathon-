@@ -15,6 +15,7 @@ from .bus import EventBus, EventLog, now_ms
 from .contract import PROTOCOL_VERSION, STRETCH_TYPES, CmdResume, CmdRun, CmdTwinEdit, Envelope
 from .circuits import TEMPLATES
 from .orchestrator import Engine
+from .lod.service import LodError, LodService
 from .twin import Twin, TwinError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,16 @@ def load_floor():
     return None
 
 
+def model_manifest():
+    d = Path(os.environ.get("QFORGE_MODELS", ROOT / "models"))
+    try:
+        m = json.loads((d / "manifest.json").read_text())
+    except (OSError, ValueError):
+        return {"calibration": os.environ.get("QFORGE_CALIBRATION", "joint")}
+    keep = ("created", "delta", "levels", "calibration_instances", "quick")
+    return {**{k: m.get(k) for k in keep}, "calibration": os.environ.get("QFORGE_CALIBRATION", "joint")}
+
+
 class Gateway:
     def __init__(self, db_path: str, fresh: bool = False):
         self.log = EventLog(db_path)
@@ -40,6 +51,7 @@ class Gateway:
             self.twin.original = Twin.from_fake("FakePerth").state
         self.engine = Engine(self.bus, self.twin, load_floor())
         self.jobs: asyncio.Queue | None = None
+        self.lod = LodService()
 
     def hello(self) -> dict:
         with self.engine.twin_lock:
@@ -48,6 +60,7 @@ class Gateway:
                 "payload": {"protocol": PROTOCOL_VERSION, "server": "qforge-backend", "twin": twin,
                             "last_seq": self.bus.seq, "templates": list(TEMPLATES),
                             "router_mode": "calibrated" if self.engine.floor else "proven-only",
+                            "model": model_manifest() if self.engine.floor else None,
                             "delta": self.engine.floor.guarantee_delta if self.engine.floor else None}}
 
     async def worker(self):
@@ -60,6 +73,21 @@ class Gateway:
                     await asyncio.to_thread(self.engine.reroute, arg)
             finally:
                 self.jobs.task_done()
+
+    async def _pose(self, ws, payload, msg):
+        try:
+            plan = await asyncio.to_thread(self.lod.plan, payload)
+            out = {"v": PROTOCOL_VERSION, "seq": self.bus.seq, "type": "lod.plan", "ts": now_ms(),
+                   "run_id": None, "payload": plan}
+        except LodError as e:
+            out = {"v": PROTOCOL_VERSION, "seq": self.bus.seq, "type": "error", "ts": now_ms(), "run_id": None,
+                   "payload": {"code": "bad_request", "message": str(e), "command": msg}}
+        finally:
+            ws._lod_busy = False
+        try:
+            await ws.send_json(out)
+        except Exception:
+            pass
 
     def error(self, code, message, command=None, run_id=None):
         self.bus.publish("error", {"code": code, "message": message, "command": command}, run_id)
@@ -102,8 +130,23 @@ class Gateway:
                 cmd = CmdResume.model_validate(env.payload)
                 for m in self.log.since(cmd.last_seq):
                     await ws.send_json(m)
+            elif t == "perf.costs":
+                try:
+                    info = self.lod.set_costs(env.payload)
+                except LodError as e:
+                    self.error("bad_request", str(e), msg)
+                    return
+                self.bus.publish("status", {"stage": None, "labels": ["lod costs measured"],
+                                            "text": f"LOD cost table received: {info['types']} object types, "
+                                                    f"budget {info['budget_ms']} ms"})
+            elif t == "cmd.pose":
+                # plan in the background; while one plan is running, newer poses are dropped
+                # (the next pose after it finishes is used). Plans go only to this headset, not logged.
+                if not getattr(ws, "_lod_busy", False):
+                    ws._lod_busy = True
+                    asyncio.create_task(self._pose(ws, env.payload, msg))
             elif t in STRETCH_TYPES:
-                self.error("not_implemented", f"{t} is reserved for the LOD stretch goal", msg)
+                self.error("bad_request", f"{t} is sent by the server, not the headset", msg)
             else:
                 self.error("unknown_type", f"unknown message type {t!r}", msg)
         except (ValidationError, ValueError) as e:

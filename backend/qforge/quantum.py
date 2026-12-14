@@ -282,24 +282,47 @@ def success_estimate(low: QuantumCircuit, twin_state: dict, measured_phys: list)
 
 
 def simulate(logical: QuantumCircuit, routed: Routed, twin_state: dict, shots: int = 4000, seed: int = 11) -> dict:
+    """Aer density-matrix simulation with the twin's noise.
+
+    fidelity        Hellinger fidelity of sampled counts (gate + readout noise) vs ideal
+    state_fidelity  exact fidelity of the noisy density matrix vs the ideal state (gate noise)
+    parity          probability of an even number of 1s, ideal vs measured (GHZ/BV sanity check)"""
+    from qiskit.quantum_info import DensityMatrix, partial_trace, state_fidelity
     from qiskit_aer import AerSimulator
 
     lc = strip(logical)
     n = lc.num_qubits
     low = lower(routed)
+    final_phys = [routed.final_wire[w] for w in range(n)]
+    nm = noise_model(twin_state)
+    sim = AerSimulator(method="density_matrix", noise_model=nm, seed_simulator=seed)
+
     meas = QuantumCircuit(low.num_qubits, n)
     meas.compose(low, inplace=True)
-    final_phys = [routed.final_wire[w] for w in range(n)]
     for w in range(n):
         meas.measure(final_phys[w], w)
-    sim = AerSimulator(noise_model=noise_model(twin_state), seed_simulator=seed)
     counts = sim.run(meas, shots=shots).result().get_counts()
+
+    dm_circ = low.copy()
+    dm_circ.save_density_matrix()
+    rho = DensityMatrix(sim.run(dm_circ).result().data()["density_matrix"])
+    others = [q for q in range(low.num_qubits) if q not in final_phys]
+    rho_l = partial_trace(rho, others) if others else rho
+    kept = sorted(final_phys)
+    ref = QuantumCircuit(n)
+    ref.compose(lc, qubits=[kept.index(p) for p in final_phys], inplace=True)
+    sf = state_fidelity(rho_l, Statevector(ref), validate=False)
+
     ideal = Statevector(lc).probabilities_dict()
     fid = hellinger_fidelity(counts, {k: v for k, v in ideal.items() if v > 1e-12})
+    even = lambda d, tot: sum(v for k, v in d.items() if k.count("1") % 2 == 0) / tot
     return {
         "router": routed.router,
         "fidelity": round(float(fid), 4),
+        "state_fidelity": round(float(np.real(sf)), 4),
         "success_estimate": round(success_estimate(low, twin_state, final_phys), 4),
+        "parity": {"ideal": round(float(even(ideal, 1.0)), 4), "measured": round(even(counts, shots), 4)},
         "shots": shots,
+        "method": "density_matrix",
         "top_counts": dict(sorted(counts.items(), key=lambda kv: -kv[1])[:4]),
     }

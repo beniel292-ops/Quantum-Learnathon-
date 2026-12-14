@@ -23,7 +23,7 @@ SERVER_TYPES = (
     "sim.done", "verify.done", "explain.done", "status", "error", "pong", "ping",
 )
 CLIENT_TYPES = ("cmd.run", "cmd.twin_edit", "cmd.resume", "ping", "pong")
-STRETCH_TYPES = ("perf.costs", "cmd.pose", "lod.plan")  # reserved for the LOD stretch goal
+STRETCH_TYPES = ("lod.plan",)  # LOD stretch goal: perf.costs and cmd.pose are handled, lod.plan is server-only
 
 STAGES = ("plan", "generate", "simulate", "analyze", "refine", "idle")
 
@@ -163,6 +163,46 @@ class Status(BaseModel):
     text: Optional[str] = None
 
 
+class LodLevelCost(BaseModel):
+    quality: float = Field(ge=0)
+    gpu_ms: float = Field(ge=0)
+    overhead_ms: float = Field(0.0, ge=0)
+
+
+class PerfCosts(BaseModel):
+    types: dict[str, list[LodLevelCost]]          # levels ordered full -> hidden
+    budget_ms: Optional[float] = None
+
+
+class SceneObject(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    id: Any
+    type: str
+    pos: list[float]
+    route: bool = False
+    selected: bool = False
+
+
+class CmdPose(BaseModel):
+    pos: list[float]
+    forward: list[float]
+    fov_deg: float = 100
+    objects: Optional[list[SceneObject]] = None   # send once (and when the scene changes)
+    budget_ms: Optional[float] = None
+
+
+class LodPlan(BaseModel):
+    plan_id: str
+    levels: dict[str, int]
+    predicted_ms: float
+    budget_ms: float
+    quality: float
+    solver: str
+    guarantee: Guarantee
+    solve_ms: float
+    costs: Literal["measured", "placeholder"]
+
+
 class Error(BaseModel):
     code: str
     message: str
@@ -175,6 +215,7 @@ PAYLOADS = {
     "sim.done": SimDone, "verify.done": VerifyDone, "explain.done": ExplainDone,
     "status": Status, "error": Error,
     "cmd.run": CmdRun, "cmd.twin_edit": CmdTwinEdit, "cmd.resume": CmdResume,
+    "perf.costs": PerfCosts, "cmd.pose": CmdPose, "lod.plan": LodPlan,
 }
 
 
