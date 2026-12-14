@@ -4,7 +4,7 @@
 An AI agent takes a request in plain English, builds the quantum circuit, picks a real IBM chip for it, fits the
 circuit onto that chip with as few SWAP gates as possible, proves how good that fit is, simulates it with the chip's
 real noise, checks the result, and explains every step. When you break the hardware (cut a link, add noise), the
-agent re-plans on the spot. The plan is to show all of this in a VR lab. A browser dashboard shows the same thing today.
+agent re-plans on the spot. All of this is shown in a VR lab on a Meta Quest (headset app in [PR #5](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/5), still under review) and in a browser dashboard.
 
 Everything runs on one laptop: CPU only, no cloud, no GPU, and no LLM required.
 
@@ -87,7 +87,8 @@ More diagrams are in `backend/docs/` and in the project files. The message contr
 | [#2](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/2) **Every diagram box + steps 2, 3, 5** | Qiskit level 3 baseline. Density-matrix simulation with state fidelity and parity. Certified memory. One-command offline pipeline. Optional LLM planner (Ollama or a free OpenAI-compatible API) with template fallback. Live 21-check contract test. First-live-session checklist. Stretch LOD planner. | Memory stores proven bounds (valid on any chip with fewer links) and plans (valid on any chip with more links) in SQLite. The LLM only fills a JSON spec that is strictly checked. The LOD planner is a multiple-choice knapsack solved exactly by dynamic programming, compared with the paper's safe-bound B&B, greedy and distance-only. |
 | [#3](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/3) **City traffic lights** | Toy 7-junction city twin; "where should lights go?" becomes a QUBO, then a QAOA circuit, which is routed, simulated, decoded and checked against brute force. City edits re-plan automatically. Workflow diagram and VR addendum PDF. | Delay model: queues grow with traffic squared; a light gives a fixed wait; two lights on one road add a double stop; new lights cost money. Junction = qubit, road = RZZ gate. QAOA angles (p = 2) are optimised on the laptop with an exact state-vector. All 128 plans are also brute-forced. |
 | [#4](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/4) **Automatic chip choice** | Catalog of 7 IBM fake chips (5 and 7 qubits). The agent picks the chip per request. Clear "too big" error above 7 qubits. | Quick greedy route on every chip, success estimated from that chip's own error rates; the smaller chip wins within 2 points. An edited chip is kept so fault tests stay meaningful. The learned floor is used only on the 7-qubit H shape it was trained on. |
-| #5 **Demo dashboard + this README** | Redesigned browser dashboard with a one-click guided demo and captions, favicon, and this README. | One HTML file, no build step, no dependencies: plain JavaScript + SVG talking to the same WebSocket the VR app will use. The old mock client is still at `/mock`. |
+| [#5](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/5) **VR headset app** (by the VR teammate, open) | The `vr/` client: rooftop scene in a night city, chip table, scoreboard, explanation, agent-loop ring, status pills, controls, billboard with live SWAPs. Input by controllers, hand tracking (pinch, poke) and mouse. Optimistic twin edits with rollback. Optimised vs naive rendering with a live performance overlay. Fully offline. | three.js + WebXR + Vite + TypeScript, runs in the Quest Browser over USB (`adb reverse`), live mode `?source=live` talks to this backend. Summary taken from that PR's own description and README; not yet tested together with the backend. |
+| [#6](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/6) **Demo dashboard + this README** | Redesigned browser dashboard with a one-click guided demo and captions, favicon, and this README. | One HTML file, no build step, no dependencies: plain JavaScript + SVG talking to the same WebSocket the VR app will use. The old mock client is still at `/mock`. |
 
 ## 5. Measured results
 
@@ -135,21 +136,24 @@ Full tables: [`backend/results/EVAL.md`](backend/results/EVAL.md), [`backend/res
 
 ## 7. The VR side: what exists and what is still to build
 
-**The VR app itself is not built yet.** The backend side is complete and tested. A teammate builds the headset app
-(three.js + WebXR on a Quest, connected over USB with `adb reverse`).
+**The headset app exists in [PR #5](https://github.com/beniel292-ops/Quantum-Learnathon-/pull/5) (folder `vr/`, still
+open).** It was built against the first version of the contract. The backend has grown since then, so a few
+newer messages are not shown in VR yet.
 
-| Ready in the backend (this repo) | VR teammate builds |
-|---|---|
-| WebSocket contract v1 with every message type, validated by `tools/contract_check.py` (21 live checks) | Chip room: 3D chip from `twin`, links coloured by error, route arcs from `route.progress`, SWAP animation from `route.done` |
-| Recorded fixtures to build against without the backend: `backend/fixtures/*.jsonl`, `twin_h7.json`, `chips_catalog.json`, `city_toy7.json` | Agent-loop ring driven by `status.stage`; scoreboard ours vs LightSABRE vs level 3; certificate badge |
-| Twin edits (cut link, change error, restore) with version checks and automatic re-route | Grab-and-cut interaction on links; restore button |
-| Automatic chip choice (`chip.selected` with the new twin) | Rebuild the chip view when `switched` is true |
-| City twin (`city.layout`, `city.strategy`, `cmd.city_edit`) | City room as a tabletop: lights pop in, before/after waits, junction ↔ qubit highlight, road traffic editing |
-| LOD planner (`cmd.pose` → `lod.plan`, `perf.costs`) | Measure per-object costs on the headset, apply detail levels, show fps / frame time naive vs optimised |
-| Browser dashboard at http://localhost:8000 (works as the monitor mirror and the video demo) | — |
+| In the backend (this repo, merged) | In the VR app (PR #5) | Still to do in VR |
+|---|---|---|
+| WebSocket contract v1, checked live by `tools/contract_check.py` (21 checks) | Live mode (`?source=live`) and mock replay | Run the 21-check list from `docs/FIRST_LIVE_SESSION.md` against the real backend |
+| Chip twin, cut/noise/restore edits, warm re-route | Chip table, link menu (cut, restore, error slider), optimistic edits with rollback | — |
+| Agent loop `status.stage`, scoreboard events, certificate, explanation | Agent-loop ring, scoreboard, explanation, billboard | Show the third router (`qiskit-l3`) |
+| Recorded fixtures in `backend/fixtures/` (real backend output) | Uses placeholder fixtures in `vr/public/fixtures/` | Copy the real fixtures over (`run_ghz5_cut.jsonl`, `run_city_traffic.jsonl`, `run_ghz3_autochip.jsonl`, ...) |
+| Automatic chip choice: `chip.selected` with the new twin (5- or 7-qubit chips) | 7-qubit H chip | Rebuild the chip table when `switched` is true |
+| City twin: `city.layout`, `city.strategy`, `cmd.city_edit` | — | City room as a tabletop (see `backend/docs/VR-Addendum-City-Room.pdf`) |
+| LOD planner: `cmd.pose` → `lod.plan`, `perf.costs` | Own optimised vs naive render modes + live perf overlay | Optionally send `perf.costs` / `cmd.pose` to use the backend's exact LOD plan |
+| Browser dashboard at http://localhost:8000 (monitor mirror, video) | — | — |
 
-Guides for the VR teammate: the handbook PDF, [`backend/docs/VR-Addendum-City-Room.pdf`](backend/docs/VR-Addendum-City-Room.pdf),
-[`backend/docs/FIRST_LIVE_SESSION.md`](backend/docs/FIRST_LIVE_SESSION.md) and [`backend/CONTRACT.md`](backend/CONTRACT.md).
+Guides for the VR teammate: [`backend/CONTRACT.md`](backend/CONTRACT.md),
+[`backend/docs/FIRST_LIVE_SESSION.md`](backend/docs/FIRST_LIVE_SESSION.md),
+[`backend/docs/VR-Addendum-City-Room.pdf`](backend/docs/VR-Addendum-City-Room.pdf) and the handbook PDF.
 
 ## 8. Setup
 
@@ -202,13 +206,23 @@ $env:QFORGE_LLM="ollama"; uvicorn qforge.server:app --port 8000             # Wi
 A free hosted model works too: `QFORGE_LLM=openai`, `QFORGE_LLM_URL=https://api.groq.com/openai/v1`,
 `QFORGE_LLM_API_KEY=<your key>` (set it in the shell; never commit it). If the LLM is slow or wrong, the templates answer.
 
-**Quest headset over USB** (once the VR app exists). Needs Android platform tools (`brew install android-platform-tools`
-on Mac; on Windows install "SDK Platform Tools" and add it to PATH):
+**VR headset (Quest over USB)**, once PR #5 is merged. This needs Node.js 20+ and `adb`. On Mac, install it with
+`brew install android-platform-tools`. On Windows it comes with Meta Quest Developer Hub, or you can install the Android
+"SDK Platform Tools".
 ```bash
+# Terminal 5: VR dev server
+cd Quantum-Learnathon-/vr
+npm install
+npm run dev -- --host --port 5173
+
+# Terminal 6: forward the headset's localhost to the laptop (run again after unplugging or sleep)
 adb devices                              # the Quest should be listed (allow USB debugging in the headset)
-adb reverse tcp:8000 tcp:8000            # headset's localhost:8000 -> laptop's server
-adb reverse tcp:5173 tcp:5173            # the VR app's Vite dev server, if it runs on the laptop
+adb reverse tcp:8000 tcp:8000            # backend
+adb reverse tcp:5173 tcp:5173            # VR app
 ```
+Then open `http://localhost:5173/?source=live` in the Quest Browser and press **Enter VR**
+(`http://localhost:5173` alone replays the mock recording). On Windows, if `adb` is not on PATH, use the VR README's
+full path: `& "C:\Program Files\Meta VR Developer Hub\resources\bin\adb.exe" reverse tcp:8000 tcp:8000`.
 
 **Retrain (optional, offline, ~10–15 min):**
 ```bash
@@ -243,6 +257,7 @@ python tools/make_fixtures.py            # re-record fixtures for the VR app
 ## 12. Repository layout
 
 ```
+vr/                  headset app (PR #5): three.js + WebXR + Vite + TypeScript
 backend/
   qforge/            server.py (gateway), orchestrator.py (agent loop), planner.py, chips.py, twin.py, city.py,
                      router/ (exact search, learned floor, calibration), quantum.py (routing, Aer, verifier),
