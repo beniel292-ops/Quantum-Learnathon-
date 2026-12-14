@@ -1,0 +1,15 @@
+# Tested on Python 3.13 (works on 3.12). CPU only, no cloud, no GPU.
+qiskit==2.6.3
+qiskit-aer==0.18.4
+qiskit-ibm-runtime==0.52.1   # fake backends only, no IBM account needed
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+websockets==17.4
+httpx==0.29.0
+lightgbm==4.7.0
+scikit-learn==1.10.0
+numpy==2.5.5
+networkx==3.7
+langgraph==1.3.3             # optional: stage graph; a plain pipeline is used without it
+pytest==9.2.0

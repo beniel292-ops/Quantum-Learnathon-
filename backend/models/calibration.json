@@ -1,0 +1,62 @@
+{
+  "K": 10,
+  "delta": 0.05,
+  "features": [
+    "proven",
+    "front_sum",
+    "front_max",
+    "n_front",
+    "rem2q",
+    "look_sum",
+    "rem_nonadj",
+    "rem_dist_sum",
+    "rem_pairs",
+    "max_rem_deg",
+    "deg_excess",
+    "n_logical",
+    "n_edges",
+    "depth"
+  ],
+  "per_depth": [
+    3.5551335553290198,
+    2.0818455772952964,
+    1.5731708971612832,
+    1.793235114239219,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity,
+    Infinity
+  ],
+  "level_counts": [
+    797,
+    632,
+    416,
+    273,
+    158,
+    105,
+    86,
+    75,
+    20,
+    16
+  ],
+  "sigma": [
+    0.6900342565684114,
+    0.6371459126945496,
+    0.708214118128894,
+    0.5989683081838977,
+    0.6142416781978925,
+    0.5029884408503533,
+    0.7243525694538362,
+    0.465763324056796,
+    0.465763324056796,
+    0.465763324056796
+  ],
+  "joint_q": 2.311867091260876,
+  "n_calib_instances": 1117,
+  "per_node_q": 1.3513473992890663,
+  "n_per_node": 1523,
+  "train_rows": 4503,
+  "heldout_mae": 0.6222659373714912
+}

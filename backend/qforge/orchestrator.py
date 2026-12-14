@@ -1,0 +1,353 @@
+"""The agent loop: Plan -> Generate -> Simulate -> Analyze -> Refine.
+
+LangGraph is used only to make the stages an explicit graph (and visible in the
+trace); every decision is deterministic code.  If LangGraph is missing, the same
+node functions run as a plain pipeline.
+
+Stage mapping
+  plan      parse the button/prompt into a CircuitSpec (template planner, LLM optional)
+  generate  build the circuit and fit it to the chip: certified router + LightSABRE
+  simulate  Aer noisy simulation of both routed circuits on the twin's error rates
+  analyze   exact verification, comparison, explanation from the search trace
+  refine    if the search stopped early, search again longer (proven-only); after a
+            fault, a warm re-route enters the loop here
+"""
+from __future__ import annotations
+
+import threading
+import time
+import traceback
+from typing import Any, Optional, TypedDict
+
+from . import quantum as Q
+from .bus import EventBus
+from .circuits import build, two_qubit_gates
+from .explain import explain
+from .planner import plan as plan_cmd
+from .router.bnb import RouteResult, best_fidelity_plan, replay_plan, solve
+from .router.problem import RoutingProblem
+from .twin import Twin
+
+
+class AgentState(TypedDict, total=False):
+    cmd: dict
+    run_id: str
+    reroute: Optional[dict]
+    spec: Any
+    planner: str
+    qc: Any
+    prob: Any
+    result: Any
+    routed: Any
+    baseline: Any
+    sabre_routed: Any
+    refined: int
+    failed: bool
+    mode: str
+    time_limit: float
+    reroute_text: Optional[str]
+    final_labels: list
+    final_text: Optional[str]
+
+
+class Engine:
+    def __init__(self, bus: EventBus, twin: Twin, floor=None):
+        self.bus = bus
+        self.twin = twin
+        self.floor = floor
+        self.lock = threading.Lock()       # one heavy job at a time
+        self.twin_lock = threading.Lock()
+        self.last: Optional[dict] = None   # context of the last successful run
+        self.graph_run, self.graph_reroute = build_graphs(self)
+
+    # ---------------------------------------------------------------- utils
+    def next_run_id(self) -> str:
+        n = int(self.bus.log.get("run_counter", 0)) + 1
+        self.bus.log.put("run_counter", n)
+        return f"r-{n:04d}"
+
+    def status(self, run_id, stage=None, labels=None, text=None, mode=None, planner=None):
+        p = {"stage": stage, "labels": labels or []}
+        if text:
+            p["text"] = text
+        if mode:
+            p["mode"] = mode
+        if planner:
+            p["planner"] = planner
+        self.bus.publish("status", p, run_id)
+
+    def edges(self):
+        with self.twin_lock:
+            return self.twin.up_edges(), self.twin.snapshot()
+
+    def floor_for(self, mode: str):
+        if mode == "proven-only" or self.floor is None:
+            return None
+        self.floor.reset()  # cache keys do not include the graph
+        return self.floor
+
+    # ----------------------------------------------------------- commands
+    def run(self, cmd: dict) -> Optional[str]:
+        with self.lock:
+            run_id = self.next_run_id()
+            st: AgentState = {"cmd": cmd, "run_id": run_id, "reroute": None, "refined": 0,
+                              "mode": cmd.get("router_mode", "calibrated"),
+                              "time_limit": float(cmd.get("time_limit_s", 2.0))}
+            self._invoke(self.graph_run, st)
+            return run_id
+
+    def twin_edit(self, cmd: dict) -> dict:
+        """Apply an edit (fast). Raises TwinError. Returns the twin.updated payload."""
+        with self.twin_lock:
+            edit = {"op": cmd["op"], "target": cmd.get("target") or {}, "value": cmd.get("value")}
+            payload = self.twin.apply(edit, cmd.get("base_version"))
+            self.bus.log.put("twin", self.twin.state)
+        self.bus.publish("twin.updated", payload)
+        return payload
+
+    def reroute(self, edit_payload: dict):
+        with self.lock:
+            if self.last is None:
+                return None
+            run_id = self.next_run_id()
+            st: AgentState = {"cmd": self.last["cmd"], "run_id": run_id, "reroute": edit_payload, "refined": 0,
+                              "mode": self.last["mode"], "time_limit": self.last["time_limit"],
+                              "spec": self.last["spec"], "qc": self.last["qc"], "planner": self.last["planner"]}
+            self._invoke(self.graph_reroute, st)
+            return run_id
+
+    def _invoke(self, graph, st):
+        try:
+            if graph is not None:
+                graph.invoke(st)
+            else:
+                run_plain(self, st)
+        except Exception as e:  # never kill the server on a bad run
+            traceback.print_exc()
+            self.bus.publish("error", {"code": "internal", "message": f"{type(e).__name__}: {e}",
+                                       "command": st.get("cmd")}, st.get("run_id"))
+            self.status(st.get("run_id"), "idle", text="run failed")
+
+    # ----------------------------------------------------------- stages
+    def n_plan(self, st: AgentState) -> dict:
+        rid = st["run_id"]
+        self.status(rid, "plan", mode=st["mode"])
+        try:
+            spec, planner = plan_cmd(st["cmd"])
+        except Exception as e:
+            self.bus.publish("error", {"code": "bad_request", "message": str(e), "command": st["cmd"]}, rid)
+            return {"failed": True}
+        labels = ["using template"] if planner == "template" and st["cmd"].get("prompt") else []
+        if st["mode"] == "proven-only" or self.floor is None:
+            labels.append("proven-only")
+        self.status(rid, "plan", labels=labels, planner=planner, mode=st["mode"] if self.floor else "proven-only",
+                    text=f"{spec.template} {spec.params}")
+        return {"spec": spec, "planner": planner}
+
+    def n_generate(self, st: AgentState) -> dict:
+        rid = st["run_id"]
+        self.status(rid, "generate")
+        edges, snap = self.edges()
+        qc = st.get("qc") or build(st["spec"])
+        gates = two_qubit_gates(qc)
+        prob = RoutingProblem(qc.num_qubits, gates, self.twin.n_qubits, edges)
+        rr = st.get("reroute")
+        started = {
+            "template": st["spec"].template, "params": st["spec"].params, "n_qubits": qc.num_qubits,
+            "gates_2q": len(gates), "routers": ["certified", "lightsabre"], "twin_version": snap["version"],
+            "mode": st["mode"] if self.floor else "proven-only",
+        }
+        if st["cmd"].get("prompt"):
+            started["prompt"] = st["cmd"]["prompt"]
+        if rr:
+            started["reroute_of"] = self.last["run_id"]
+            started["reason"] = rr["edit"]
+        if not st.get("refined"):
+            self.bus.publish("run.started", started, rid)
+        if not prob.feasible():
+            comps = [len(c) for c in prob.components() if len(c) > 1]
+            msg = (f"This {qc.num_qubits}-qubit circuit cannot run: the working links split the chip into "
+                   f"connected parts of sizes {sorted(comps, reverse=True)}. Restore a link to continue.")
+            self.bus.publish("error", {"code": "infeasible", "message": msg, "command": st["cmd"]}, rid)
+            return {"failed": True, "qc": qc, "prob": prob, "final_labels": ["chip split"], "final_text": msg}
+
+        floor = self.floor_for(st["mode"])
+        delta = floor.guarantee_delta if floor else None
+        incumbent, hint, warm = None, 0, False
+        if rr and self.last:
+            old = self.last["result"]
+            incumbent = (old.initial_layout, old.swaps)
+            warm = True
+            if rr["kind"] == "topology_down":
+                hint = old.proven_lower_bound     # costs can only rise when links go away
+            if rr["kind"] == "noise" and replay_plan(prob, old.initial_layout, old.swaps) is not None:
+                hint = old.proven_lower_bound     # same graph: same optimum
+        t0 = time.perf_counter()
+
+        def progress(p):
+            self.bus.publish("route.progress", {"router": "certified", **p}, rid)
+
+        res: RouteResult = solve(prob, floor_fn=floor, delta=delta, time_limit=st["time_limit"],
+                                 incumbent=incumbent, lower_bound_hint=hint, progress_cb=progress)
+        if not res.feasible:
+            self.bus.publish("error", {"code": "no_plan", "message": res.note, "command": st["cmd"]}, rid)
+            return {"failed": True, "final_text": res.note}
+        tie = None
+        if res.complete or res.proven_optimal:
+            link_err = {(l["a"], l["b"]): l["cx_err"] for l in snap["links"] if l["up"]}
+            gate_cx = [2 if inst.operation.name in ("cp", "rzz", "rxx", "ryy", "crz") else 1
+                       for inst in Q.strip(qc).data if len(inst.qubits) == 2]
+            fb = best_fidelity_plan(prob, res.cost, link_err, time_limit=0.3,
+                                    incumbent=(res.initial_layout, res.swaps), gate_cx=gate_cx)
+            if fb is not None:
+                res.initial_layout, res.swaps = tuple(fb[0]), [tuple(e) for e in fb[1]]
+                tie = {"objective": "fewest SWAPs, then highest success estimate", "complete": fb[3]}
+        res.time_ms = (time.perf_counter() - t0) * 1000
+        routed = Q.build_routed(qc, self.twin.n_qubits, edges, res.initial_layout, res.swaps)
+        m = Q.metrics(routed)
+        self.bus.publish("route.done", {
+            "router": "certified", "cost": res.cost, "proven_lower_bound": res.proven_lower_bound,
+            "guarantee": res.certificate(), "initial_layout": list(res.initial_layout),
+            "swaps": [list(e) for e in res.swaps], "final_layout": routed.final_wire[:qc.num_qubits],
+            "cx": m["cx"], "depth": m["depth"], "nodes": res.nodes, "time_ms": round(res.time_ms, 1),
+            "reroute": bool(rr), "previous_cost": self.last["result"].cost if rr and self.last else None,
+            "warm": warm, "tie_break": tie,
+        }, rid)
+        t1 = time.perf_counter()
+        try:
+            sab = Q.lightsabre(qc, self.twin.n_qubits, edges)
+            sm = Q.metrics(sab)
+            self.bus.publish("baseline.done", {
+                "router": "lightsabre", "cost": sab.swaps, "initial_layout": list(sab.initial_l2p),
+                "swaps": [list(e) for e in sab.swap_edges], "final_layout": sab.final_wire[:qc.num_qubits],
+                "cx": sm["cx"], "depth": sm["depth"], "time_ms": round((time.perf_counter() - t1) * 1000, 1),
+            }, rid)
+        except Exception as e:
+            sab = None
+            self.bus.publish("error", {"code": "baseline_failed", "message": f"LightSABRE failed: {e}",
+                                       "command": None}, rid)
+        return {"qc": qc, "prob": prob, "result": res, "routed": routed, "sabre_routed": sab}
+
+    def n_simulate(self, st: AgentState) -> dict:
+        rid = st["run_id"]
+        self.status(rid, "simulate")
+        _, snap = self.edges()
+        for r in (st["routed"], st.get("sabre_routed")):
+            if r is None:
+                continue
+            s = Q.simulate(st["qc"], r, snap)
+            self.bus.publish("sim.done", {k: s[k] for k in ("router", "fidelity", "success_estimate", "shots")}, rid)
+        return {}
+
+    def n_analyze(self, st: AgentState) -> dict:
+        rid = st["run_id"]
+        self.status(rid, "analyze")
+        edges, _ = self.edges()
+        for r in (st["routed"], st.get("sabre_routed")):
+            if r is None:
+                continue
+            v = Q.verify(st["qc"], r, edges)
+            self.bus.publish("verify.done", {"router": v["router"], "equivalent": v["equivalent"],
+                                             "adjacency_ok": v["adjacency_ok"]}, rid)
+        sab = st.get("sabre_routed")
+        rr = st.get("reroute")
+        rtext = None
+        if rr:
+            e = rr["edit"]
+            tgt = e.get("target") or {}
+            where = f"link {tgt.get('a')}-{tgt.get('b')}" if "a" in tgt else "the chip"
+            what = {"cut_link": "was cut", "set_link_err": "changed its error rate",
+                    "set_qubit_err": "changed a qubit's readout error", "restore": "was restored"}.get(e["op"], "changed")
+            old = self.last["result"].cost
+            new = st["result"].cost
+            change = f"stayed at {new} SWAP{'s' if new != 1 else ''}" if old == new else f"went from {old} to {new} SWAPs"
+            rtext = (f"After {where} {what}, the plan {change}, "
+                     f"re-routed in {st['result'].time_ms:.0f} ms using the previous plan as a warm start.")
+        sents = explain(st["prob"], st["result"], sab.swaps if sab else None, reroute=rtext)
+        self.bus.publish("explain.done", {"sentences": sents, "source": "trace"}, rid)
+        return {}
+
+    def n_refine(self, st: AgentState) -> dict:
+        rid = st["run_id"]
+        res = st.get("result")
+        if st.get("reroute") and res is None:
+            self.status(rid, "refine", text="fault detected: re-routing with a warm start")
+            return {}
+        if res is not None and not res.complete and st.get("refined", 0) == 0:
+            self.status(rid, "refine", labels=["proven-only"],
+                        text="search stopped at the time limit; searching again with proven floors only")
+            return {"refined": 1, "mode": "proven-only", "time_limit": st["time_limit"] * 3}
+        self.status(rid, "refine", text="nothing to refine")
+        return {"refined": 2}
+
+    def n_finish(self, st: AgentState) -> dict:
+        if st.get("result") is not None and not st.get("failed"):
+            self.last = {"run_id": st["run_id"], "cmd": st["cmd"], "spec": st["spec"], "qc": st["qc"],
+                         "planner": st.get("planner"), "result": st["result"], "mode": st["mode"],
+                         "time_limit": st["time_limit"]}
+        self.status(st["run_id"], "idle", labels=st.get("final_labels"), text=st.get("final_text"))
+        return {}
+
+
+# ----------------------------------------------------------------- graphs
+def _after_refine(st):
+    if st.get("failed"):
+        return "finish"
+    if st.get("refined") == 1 and st.get("mode") == "proven-only" and st.get("result") is not None \
+            and not st["result"].complete:
+        return "generate"
+    return "finish"
+
+
+def build_graphs(engine: Engine):
+    try:
+        from langgraph.graph import END, START, StateGraph
+    except Exception:
+        return None, None
+
+    def ok(nxt):
+        return lambda st: "finish" if st.get("failed") else nxt
+
+    g = StateGraph(AgentState)
+    for name in ("plan", "generate", "simulate", "analyze", "refine", "finish"):
+        g.add_node(name, getattr(engine, f"n_{name}"))
+    g.add_edge(START, "plan")
+    g.add_conditional_edges("plan", ok("generate"), ["generate", "finish"])
+    g.add_conditional_edges("generate", ok("simulate"), ["simulate", "finish"])
+    g.add_edge("simulate", "analyze")
+    g.add_edge("analyze", "refine")
+    g.add_conditional_edges("refine", _after_refine, ["generate", "finish"])
+    g.add_edge("finish", END)
+    run_graph = g.compile()
+
+    r = StateGraph(AgentState)
+    for name in ("refine", "generate", "simulate", "analyze", "finish"):
+        r.add_node(name, getattr(engine, f"n_{name}"))
+    r.add_edge(START, "refine")
+    r.add_edge("refine", "generate")
+    r.add_conditional_edges("generate", ok("simulate"), ["simulate", "finish"])
+    r.add_edge("simulate", "analyze")
+    r.add_edge("analyze", "finish")
+    r.add_edge("finish", END)
+    return run_graph, r.compile()
+
+
+def run_plain(engine: Engine, st: AgentState):
+    """Fallback without LangGraph: same nodes, same order."""
+    def step(fn):
+        st.update(fn(st) or {})
+
+    if st.get("reroute"):
+        order = ["refine", "generate", "simulate", "analyze"]
+    else:
+        order = ["plan", "generate", "simulate", "analyze", "refine"]
+    for name in order:
+        step(getattr(engine, f"n_{name}"))
+        if st.get("failed"):
+            break
+    if not st.get("reroute") and _after_refine(st) == "generate":
+        for name in ("generate", "simulate", "analyze"):
+            step(getattr(engine, f"n_{name}"))
+            if st.get("failed"):
+                break
+    step(engine.n_finish)
