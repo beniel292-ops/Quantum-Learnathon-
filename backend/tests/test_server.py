@@ -40,7 +40,7 @@ def test_full_run_cut_reroute_and_resume(client):
     with client.websocket_connect("/ws") as ws:
         hello = ws.receive_json()
         assert hello["type"] == "hello" and hello["payload"]["twin"]["version"] == 1
-        ws.send_json(env("cmd.run", {"template": "ghz", "params": {"n": 5, "shape": "star"}}))
+        ws.send_json(env("cmd.run", {"template": "ghz", "params": {"n": 5, "shape": "star"}, "chip": "FakePerth"}))
         evs = recv_until(ws, idle_after_run)
         types = [m["type"] for m in evs]
         for t in ("run.started", "route.done", "baseline.done", "sim.done", "verify.done", "explain.done"):

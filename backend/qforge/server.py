@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from .bus import EventBus, EventLog, now_ms
+from . import chips
 from .city import CityError
 from .contract import PROTOCOL_VERSION, STRETCH_TYPES, CmdCityEdit, CmdResume, CmdRun, CmdTwinEdit, Envelope
 from .circuits import TEMPLATES
@@ -47,12 +48,16 @@ class Gateway:
         self.log = EventLog(db_path)
         self.bus = EventBus(self.log)
         saved = None if fresh else self.log.get("twin")
-        self.twin = Twin(saved) if saved else Twin.from_fake("FakePerth")
+        twin = Twin(saved) if saved else Twin.from_fake(chips.DEFAULT_CHIP)
         if saved:
-            self.twin.original = Twin.from_fake("FakePerth").state
-        self.engine = Engine(self.bus, self.twin, load_floor())
+            twin.original = chips.snapshot(saved.get("chip", chips.DEFAULT_CHIP))
+        self.engine = Engine(self.bus, twin, load_floor())
         self.jobs: asyncio.Queue | None = None
         self.lod = LodService()
+
+    @property
+    def twin(self) -> Twin:
+        return self.engine.twin          # the engine may switch chips
 
     def hello(self) -> dict:
         with self.engine.twin_lock:
@@ -63,6 +68,7 @@ class Gateway:
                             "router_mode": "calibrated" if self.engine.floor else "proven-only",
                             "model": model_manifest() if self.engine.floor else None,
                             "city": self.engine.city.layout(),
+                            "chips": chips.catalog(), "chip_select": "auto",
                             "delta": self.engine.floor.guarantee_delta if self.engine.floor else None}}
 
     async def worker(self):

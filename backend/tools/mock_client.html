@@ -34,7 +34,9 @@
     <button data-t='{"template":"heisenberg","params":{"n":7,"steps":2}}'>Heisenberg-7</button>
     <button data-t='{"template":"city","params":{"p":2}}'>City traffic lights</button>
     <div style="margin-top:6px"><input id="prompt" size="34" value="create a 5-qubit GHZ state"> <button id="ask">Ask</button></div>
-    <div style="margin-top:10px"><b>Chip</b> (click a link to cut it) <button id="restore">Restore all</button></div>
+    <div style="margin-top:10px"><b>Chip</b> <select id="chipSel"><option value="auto">auto (agent picks)</option></select>
+      (click a link to cut it) <button id="restore">Restore all</button></div>
+    <div id="chipInfo" style="max-width:420px;font-size:12px;color:#445"></div>
     <svg id="chip" width="260" height="230" viewBox="-30 -30 260 230"></svg>
     <div>Agent loop:
       <span class="stage" id="st-plan">Plan</span><span class="stage" id="st-generate">Generate</span><span class="stage" id="st-simulate">Simulate</span><span class="stage" id="st-analyze">Analyze</span><span class="stage" id="st-refine">Refine</span>
@@ -112,7 +114,10 @@ function apply(m) {
   if (m.type !== 'hello') lastSeq = Math.max(lastSeq, m.seq);
   const p = m.payload;
   if (m.type !== 'route.progress') $('#log').textContent = `[${m.seq}] ${m.type} ${JSON.stringify(p).slice(0,140)}\n` + $('#log').textContent;
-  if (m.type === 'hello') { twin = p.twin; if (!lastSeq) lastSeq = p.last_seq; drawChip(); }
+  if (m.type === 'hello') { twin = p.twin; if (!lastSeq) lastSeq = p.last_seq; drawChip();
+    if (p.chips && $('#chipSel').options.length === 1) p.chips.forEach(c => $('#chipSel').add(new Option(c.label, c.chip)));
+    $('#chipInfo').textContent = twin.label || ''; }
+  if (m.type === 'chip.selected') { twin = p.twin; drawChip(); $('#chipInfo').textContent = p.reason; }
   if (m.type === 'twin.updated') { twin = p.twin; drawChip(); }
   if (m.type === 'hello' && p.city) { city = p.city; drawCity(); }
   if (m.type === 'city.layout') { city = p; drawCity(); }
@@ -145,8 +150,8 @@ function connect() {
   ws.onmessage = (e) => apply(JSON.parse(e.data));
   ws.onclose = () => { $('#conn').textContent = 'reconnecting...'; setTimeout(connect, 1000); };
 }
-document.querySelectorAll('button[data-t]').forEach(b => b.onclick = () => send('cmd.run', JSON.parse(b.dataset.t)));
-$('#ask').onclick = () => send('cmd.run', {prompt: $('#prompt').value});
+document.querySelectorAll('button[data-t]').forEach(b => b.onclick = () => send('cmd.run', Object.assign(JSON.parse(b.dataset.t), {chip: $('#chipSel').value})));
+$('#ask').onclick = () => send('cmd.run', {prompt: $('#prompt').value, chip: $('#chipSel').value});
 $('#cityRestore').onclick = () => send('cmd.city_edit', {base_version: city.version, op: 'restore'});
 $('#restore').onclick = () => send('cmd.twin_edit', {base_version: twin.version, op:'restore', target:{}});
 connect();

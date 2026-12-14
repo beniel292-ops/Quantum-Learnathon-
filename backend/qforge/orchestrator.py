@@ -22,6 +22,7 @@ from typing import Any, Optional, TypedDict
 from . import quantum as Q
 from .bus import EventBus
 from .circuits import build, two_qubit_gates
+from . import chips
 from .city import City, CityError, city_circuit, explain_city, strategy as city_strategy
 from .explain import explain
 from .memory import CertifiedMemory
@@ -54,6 +55,7 @@ class AgentState(TypedDict, total=False):
     final_text: Optional[str]
     city_q: Any
     city_s: Optional[dict]
+    chip_reason: Optional[str]
 
 
 class Engine:
@@ -89,8 +91,12 @@ class Engine:
         with self.twin_lock:
             return self.twin.up_edges(), self.twin.snapshot()
 
+    def floor_trained_here(self) -> bool:
+        """The learned floor was trained and calibrated on the 7-qubit H graph only."""
+        return frozenset((l["a"], l["b"]) for l in self.twin.state["links"]) == chips.H7
+
     def floor_for(self, mode: str):
-        if mode == "proven-only" or self.floor is None:
+        if mode == "proven-only" or self.floor is None or not self.floor_trained_here():
             return None
         self.floor.reset()  # cache keys do not include the graph
         return self.floor
@@ -156,7 +162,8 @@ class Engine:
         try:
             pr = plan_cmd(st["cmd"])
         except Exception as e:
-            self.bus.publish("error", {"code": "bad_request", "message": str(e), "command": st["cmd"]}, rid)
+            self.bus.publish("error", {"code": getattr(e, "code", "bad_request"), "message": str(e),
+                                       "command": st["cmd"]}, rid)
             return {"failed": True}
         spec, planner = pr.spec, pr.planner
         labels = ["using template"] if planner == "template" and st["cmd"].get("prompt") else []
@@ -174,18 +181,64 @@ class Engine:
             out["qc"] = cq[0]
         return out
 
+    def select_chip(self, st: AgentState, qc) -> dict:
+        """Hardware analyst: pick the chip (first pass of a new run only). Returns {"error": ...} or {"chip_reason": ...}."""
+        want = st["cmd"].get("chip") or "auto"
+        rid = st["run_id"]
+        with self.twin_lock:
+            cur = self.twin.snapshot()
+            edited = self.twin.edited()
+        if want == "auto":
+            sel = chips.choose(qc, cur, keep_current=edited)
+        else:
+            if want not in dict(chips.CATALOG):
+                return {"error": {"code": "bad_request", "message": f"unknown chip {want!r}; use auto or one of "
+                        + ", ".join(n for n, _ in chips.CATALOG)}}
+            sel = chips.choose(qc, cur, keep_current=False)
+            row = next(c for c in sel["candidates"] if c["chip"] == want)
+            if not row["fits"]:
+                return {"error": {"code": "too_big", "message": f"{row['label']} cannot run this circuit: {row['why']}."}}
+            sel.update(chosen=want, label=row["label"], kept_current=False,
+                       reason=f"Using {row['label']}, as requested (estimated success "
+                              f"{100 * row['est_success']:.0f}%).")
+        if sel["chosen"] is None:
+            code = "too_big" if sel["needed_qubits"] > sel["max_qubits"] else "infeasible"
+            return {"error": {"code": code, "message": sel["reason"]}}
+        with self.twin_lock:
+            switched = sel["chosen"] != self.twin.chip
+            if switched:
+                new = chips.snapshot(sel["chosen"])
+                new["version"] = self.twin.version + 1
+                self.twin = Twin(new)
+                self.bus.log.put("twin", self.twin.state)
+            snap = self.twin.snapshot()
+        sel.update(mode=want, switched=switched, twin=snap,
+                   router_floor="calibrated" if self.floor is not None and self.floor_trained_here()
+                   else "proven-only")
+        self.bus.publish("chip.selected", sel, rid)
+        return {"chip_reason": sel["reason"]}
+
     def n_generate(self, st: AgentState) -> dict:
         rid = st["run_id"]
         self.status(rid, "generate")
-        edges, snap = self.edges()
         qc = st.get("qc") or build(st["spec"])
+        chip_reason = st.get("chip_reason")
+        if not st.get("reroute") and not st.get("refined"):
+            sel = self.select_chip(st, qc)
+            if "error" in sel:
+                err = sel["error"]
+                self.bus.publish("error", {**err, "command": st["cmd"]}, rid)
+                return {"failed": True, "qc": qc, "final_labels": ["no chip"], "final_text": err["message"]}
+            chip_reason = sel["chip_reason"]
+        edges, snap = self.edges()
         gates = two_qubit_gates(qc)
         prob = RoutingProblem(qc.num_qubits, gates, self.twin.n_qubits, edges)
         rr = st.get("reroute")
         started = {
             "template": st["spec"].template, "params": st["spec"].params, "n_qubits": qc.num_qubits,
             "gates_2q": len(gates), "routers": ["certified", "lightsabre"], "twin_version": snap["version"],
-            "mode": st["mode"] if self.floor else "proven-only",
+            "mode": st["mode"] if self.floor is not None and self.floor_trained_here() else "proven-only",
+            "chip": snap.get("chip"),
         }
         if st["cmd"].get("prompt"):
             started["prompt"] = st["cmd"]["prompt"]
@@ -270,7 +323,7 @@ class Engine:
                                            "command": None}, rid)
         sab = next((b for b in baselines if b.router == "lightsabre"), None)
         return {"qc": qc, "prob": prob, "result": res, "routed": routed, "sabre_routed": sab,
-                "baselines": baselines}
+                "baselines": baselines, "chip_reason": chip_reason}
 
     def n_simulate(self, st: AgentState) -> dict:
         rid = st["run_id"]
@@ -320,6 +373,11 @@ class Engine:
             rtext = (f"After {where} {what}, the plan {change}, "
                      f"re-routed in {st['result'].time_ms:.0f} ms using the previous plan as a warm start.")
         sents = explain(st["prob"], st["result"], sab.swaps if sab else None, reroute=rtext)
+        if st.get("chip_reason"):
+            sents = [f"Chip: {st['chip_reason']}"] + sents
+            if not self.floor_trained_here() and self.floor is not None:
+                sents.append("The learned floor was trained on the 7-qubit H chip only, so this chip was searched "
+                             "with proven floors (exact, no learned shortcut).")
         if st.get("city_s"):
             sents = explain_city(self.city, st["city_s"]) + sents
         self.bus.publish("explain.done", {"sentences": sents, "source": "trace"}, rid)
