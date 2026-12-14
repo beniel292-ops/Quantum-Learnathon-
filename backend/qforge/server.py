@@ -204,8 +204,17 @@ def create_app(db_path: str | None = None, fresh: bool | None = None) -> FastAPI
         return JSONResponse(gw.log.run_events(run_id))
 
     @app.get("/")
+    def demo_page():
+        return FileResponse(ROOT / "tools" / "demo.html")
+
+    @app.get("/mock")
     def mock_page():
         return FileResponse(ROOT / "tools" / "mock_client.html")
+
+    @app.get("/favicon.svg")
+    @app.get("/favicon.ico")
+    def favicon():
+        return FileResponse(ROOT / "tools" / "favicon.svg", media_type="image/svg+xml")
 
     @app.websocket("/ws")
     async def ws_endpoint(ws: WebSocket):

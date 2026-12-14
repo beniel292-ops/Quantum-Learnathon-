@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q-Forge XR · Quantum routing lab</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#f4f5f7; --card:#fff; --ink:#15181d; --muted:#5b6472; --line:#e2e5ea; --soft:#eef1f5;
+  --ours:#2563eb; --ours-soft:#e8f0fe; --sabre:#d97706; --sabre-soft:#fdf3e2; --l3:#7c3aed; --l3-soft:#f1eafd;
+  --good:#15803d; --good-soft:#e6f4ea; --bad:#c62828; --bad-soft:#fdecec; --warn:#b45309;
+  --r:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;color:var(--ink)}
+button:hover{background:var(--soft)} button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--ink);color:#fff;border-color:var(--ink)} button.primary:hover{background:#2b313b}
+button.accent{background:var(--ours);border-color:var(--ours);color:#fff} button.accent:hover{background:#1d4fd8}
+select,input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff;color:var(--ink)}
+h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;font-weight:650}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+/* layout */
+header{display:flex;align-items:center;gap:14px;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px}
+header .sub{color:var(--muted);font-size:13px}
+header .sp{flex:1}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--soft);font-size:12.5px;color:var(--muted);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#aaa} .dot.on{background:#16a34a} .dot.off{background:#dc2626}
+main{display:grid;grid-template-columns:300px minmax(520px,1fr) 400px;gap:16px;padding:16px 20px 120px;max-width:1700px;margin:0 auto}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+/* steps */
+.step{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}
+.step.active{border-color:var(--ours);box-shadow:0 0 0 3px var(--ours-soft)}
+.step.done .num{background:var(--good);color:#fff}
+.step .t{display:flex;align-items:center;gap:8px;font-weight:650;margin-bottom:4px}
+.num{width:22px;height:22px;border-radius:50%;background:var(--soft);display:inline-grid;place-items:center;font-size:12px;font-weight:700;flex:0 0 auto}
+.step p{margin:0 0 8px;color:var(--muted);font-size:13px}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.btns button{padding:5px 9px;font-size:13px}
+/* agent ring */
+.ring{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.stage{padding:6px 12px;border-radius:999px;background:var(--soft);color:var(--muted);font-weight:600;font-size:13px;transition:all .2s}
+.stage.on{background:var(--ours);color:#fff;transform:scale(1.06);box-shadow:0 2px 10px rgba(37,99,235,.35)}
+.stage.done{background:var(--ours-soft);color:var(--ours)}
+.arrow{color:#b5bcc7}
+.stagetext{margin-top:8px;color:var(--muted);min-height:20px;font-size:13px}
+/* tabs */
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tab{padding:6px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:600}
+.tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.view{position:relative}
+svg text{font-family:inherit}
+#city text,#chip text{paint-order:stroke;stroke:#fff;stroke-width:5px;stroke-linejoin:round}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:6px}
+.legend i{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.hint{color:var(--muted);font-size:12.5px}
+/* scoreboard */
+table{border-collapse:collapse;width:100%;font-size:13px;table-layout:fixed}
+table th:first-child{width:31%}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th:first-child,td:first-child{text-align:left;color:var(--muted);font-weight:500}
+th{font-size:11.5px;font-weight:700}
+th.ours{color:var(--ours)} th.sabre{color:var(--sabre)} th.l3{color:var(--l3)}
+td.win{font-weight:700;color:var(--good)}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;font-weight:650;font-size:13px}
+.badge.proven{background:var(--good-soft);color:var(--good)} .badge.cal{background:var(--ours-soft);color:var(--ours)}
+.badge.any{background:var(--sabre-soft);color:var(--warn)} .badge.err{background:var(--bad-soft);color:var(--bad)}
+.big{font-size:28px;font-weight:750;letter-spacing:-.01em}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.kpi{background:var(--soft);border-radius:10px;padding:9px 11px}
+.kpi .l{font-size:12px;color:var(--muted)} .kpi .v{font-size:20px;font-weight:700}
+.bars .row{display:grid;grid-template-columns:118px 1fr 44px;align-items:center;gap:8px;margin:5px 0;font-size:12.5px}
+.bars .bg{background:var(--soft);border-radius:5px;height:12px;overflow:hidden}
+.bars .fg{height:100%;border-radius:5px;transition:width .5s}
+.bars .muted{color:#9aa3af}
+ol.explain{margin:0;padding-left:18px} ol.explain li{margin:4px 0}
+.empty{color:#9aa3af;font-style:italic}
+/* caption */
+#caption{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);max-width:980px;width:calc(100% - 40px);
+  background:rgba(21,24,29,.94);color:#fff;border-radius:14px;padding:14px 20px;font-size:18px;line-height:1.4;
+  box-shadow:0 10px 30px rgba(0,0,0,.25);display:none;z-index:10}
+#caption .k{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#93b4ff;font-weight:700;margin-bottom:3px}
+#caption.show{display:block;animation:up .25s ease}
+@keyframes up{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+#toast{position:fixed;right:20px;top:70px;background:var(--bad);color:#fff;padding:10px 14px;border-radius:10px;display:none;max-width:420px;z-index:11}
+details summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+#log{font:11.5px ui-monospace,Menlo,monospace;max-height:220px;overflow:auto;white-space:pre-wrap;color:#475063;margin-top:6px}
+.chipsel{display:flex;gap:6px;align-items:center}
+.rowflex{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><img src="/favicon.svg" width="28" height="28" alt=""> Q-Forge XR</div>
+  <div class="sub">An AI agent fits quantum circuits onto a digital twin of a real IBM chip, proves how good the fit is, and re-plans when the hardware breaks.</div>
+  <div class="sp"></div>
+  <span class="pill" id="chipPill">chip: …</span>
+  <span class="pill"><span class="dot" id="connDot"></span><span id="connText">connecting…</span></span>
+  <button class="primary" id="guided">▶ Guided demo</button>
+</header>
+
+<main>
+  <!-- LEFT: steps -->
+  <div class="col">
+    <div class="card">
+      <h2>Try it step by step</h2>
+      <div class="step" id="s1"><div class="t"><span class="num">1</span>Ask for a circuit</div>
+        <p>Pick one, or type a request. The agent plans it, picks a chip, fits it onto the chip and checks it.</p>
+        <div class="btns">
+          <button data-run='{"template":"ghz","params":{"n":5,"shape":"star"}}'>GHZ · 5 qubits</button>
+          <button data-run='{"template":"qft","params":{"n":5}}'>QFT · 5</button>
+          <button data-run='{"template":"qaoa","params":{"n":7,"graph":"ring"}}'>QAOA · 7</button>
+          <button data-run='{"template":"known_optimal","params":{}}'>Known answer</button>
+        </div>
+        <div class="rowflex" style="margin-top:8px"><input id="prompt" style="flex:1;min-width:0" value="create a 5-qubit GHZ state"><button id="ask">Ask</button></div>
+      </div>
+      <div class="step" id="s2"><div class="t"><span class="num">2</span>Break the hardware</div>
+        <p>Click any link on the chip to cut it, like a broken wire. The agent re-plans from its last answer.</p>
+        <div class="btns"><button id="cutDemo">Cut link 0–1</button><button id="noisy">Make link 5–6 noisy</button></div>
+      </div>
+      <div class="step" id="s3"><div class="t"><span class="num">3</span>Repair it</div>
+        <p>Put every link back to the real calibration values.</p>
+        <div class="btns"><button id="restore">Restore chip</button></div>
+      </div>
+      <div class="step" id="s4"><div class="t"><span class="num">4</span>City traffic lights</div>
+        <p>Where should the police add traffic lights? Each junction becomes a qubit and each road becomes a gate.</p>
+        <div class="btns"><button id="cityRun">Plan the lights</button></div>
+      </div>
+      <div class="step" id="s5"><div class="t"><span class="num">5</span>Change the traffic</div>
+        <p>Click a road in the city to double its traffic, or use the button. The lights are re-planned.</p>
+        <div class="btns"><button id="bridge">Harbour Bridge ×2</button><button id="cityRestore">Restore city</button></div>
+      </div>
+      <div class="step" id="s6"><div class="t"><span class="num">6</span>Choose the chip</div>
+        <p>"Auto" lets the agent pick the best chip for each request. You can also pin one.</p>
+        <div class="chipsel"><select id="chipSel" style="flex:1"><option value="auto">Auto (agent picks)</option></select></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Search mode</h2>
+      <label class="rowflex"><input type="checkbox" id="provenOnly"> Proven only (no learned shortcut)</label>
+      <p class="hint" style="margin:6px 0 0">Default: the calibrated learned floor makes the search much faster, with at most a 5% risk of missing the best plan.</p>
+    </div>
+  </div>
+
+  <!-- CENTER -->
+  <div class="col">
+    <div class="card">
+      <h2>Agent loop</h2>
+      <div class="ring" id="ring">
+        <span class="stage" data-s="plan">Plan</span><span class="arrow">→</span>
+        <span class="stage" data-s="generate">Generate</span><span class="arrow">→</span>
+        <span class="stage" data-s="simulate">Simulate</span><span class="arrow">→</span>
+        <span class="stage" data-s="analyze">Analyze</span><span class="arrow">→</span>
+        <span class="stage" data-s="refine">Refine</span>
+      </div>
+      <div class="stagetext" id="stageText">Idle. Pick a circuit on the left, or press ▶ Guided demo.</div>
+    </div>
+    <div class="card view">
+      <div class="tabs"><button class="tab on" data-tab="chip">Chip twin</button><button class="tab" data-tab="city">City room</button></div>
+      <div id="chipView">
+        <div class="rowflex" style="justify-content:space-between">
+          <div><b id="chipName">…</b> <span class="hint" id="chipMeta"></span></div>
+          <div class="hint" id="routeInfo"></div>
+        </div>
+        <svg id="chip" viewBox="0 0 640 410" width="100%" style="height:360px"></svg>
+        <div class="legend">
+          <span><i style="background:#16a34a"></i>low error link</span><span><i style="background:#dc2626"></i>high error link</span>
+          <span><i style="background:repeating-linear-gradient(90deg,#c62828 0 5px,transparent 5px 9px)"></i>cut</span>
+          <span><i style="background:var(--ours)"></i>SWAP in our plan</span>
+          <span>q0…q6 = which part of the program sits on that qubit</span>
+        </div>
+      </div>
+      <div id="cityView" style="display:none">
+        <div class="rowflex" style="justify-content:space-between">
+          <div><b>Toy city: 7 junctions, 9 roads</b> <span class="hint">road width = cars per hour</span></div>
+          <div class="hint">click a road: traffic ×2</div>
+        </div>
+        <svg id="city" viewBox="-300 -140 860 520" width="100%" style="height:400px"></svg>
+        <div class="legend"><span><i style="background:#16a34a"></i>new light in the plan</span><span><i style="background:#f59e0b"></i>light that exists today</span><span>circle size = cars through the junction</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Why the agent did this</h2>
+      <ol class="explain" id="explain"><li class="empty" style="list-style:none;margin-left:-18px">The explanation appears here after a run. It is built from the search itself, not made up by a language model.</li></ol>
+    </div>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="col">
+    <div class="card">
+      <h2>Scoreboard</h2>
+      <div id="cert" style="margin-bottom:8px"><span class="badge any">no run yet</span></div>
+      <table id="score"></table>
+      <p class="hint" style="margin:8px 0 0">SWAPs move data between qubits and add noise, so fewer is better. Fidelity: how close the noisy result is to the perfect one (1.0 = perfect).</p>
+    </div>
+    <div class="card" id="cityCard" style="display:none">
+      <h2>City result</h2>
+      <div id="cityRes"></div>
+    </div>
+    <div class="card">
+      <h2>Chip choice</h2>
+      <div id="chipChoice" class="empty">Appears after a run: every chip that fits, scored on its own error rates.</div>
+    </div>
+    <div class="card">
+      <details><summary>Live event stream (what the VR headset receives)</summary><div id="log"></div></details>
+    </div>
+  </div>
+</main>
+<div id="caption"><div class="k" id="capK">Guided demo</div><div id="capT"></div></div>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const SVGNS = 'http://www.w3.org/2000/svg';
+const ROUTERS = [['certified','Ours','ours'],['lightsabre','LightSABRE','sabre'],['qiskit-l3','Qiskit L3','l3']];
+const STAGE_TEXT = {
+  plan:'Plan: turning the request into a circuit.',
+  generate:'Generate: picking a chip, then searching for the fewest SWAPs (and proving how good the answer is).',
+  simulate:'Simulate: running every routed circuit on the chip twin with its real noise.',
+  analyze:'Analyze: checking each circuit still does the same job, and writing the explanation.',
+  refine:'Refine: improving the plan if the search stopped early, or re-planning after a change.'};
+let ws, twin=null, city=null, plan=null, lastSeq=0, runs={}, cur=null, routeAnim=null, listeners=[];
+
+function el(tag, attrs={}, parent, text){const e=document.createElementNS(SVGNS,tag);for(const[k,v]of Object.entries(attrs))e.setAttribute(k,v);if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e;}
+function send(type,payload){ws&&ws.readyState===1&&ws.send(JSON.stringify({v:1,seq:0,type,ts:Date.now(),run_id:null,payload}));}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',6000);}
+function errColor(e){const t=Math.max(0,Math.min(1,(e-0.005)/0.02));const r=Math.round(22+(220-22)*t),g=Math.round(163+(38-163)*t),b=Math.round(74+(38-74)*t);return `rgb(${r},${g},${b})`;}
+function pct(x,d=0){return x==null?'–':(100*x).toFixed(d)+'%';}
+function fmt(x,d=3){return x==null?'–':(+x).toFixed(d);}
+function runCmd(extra){const chip=$('#chipSel').value;send('cmd.run',Object.assign({chip,router_mode:$('#provenOnly').checked?'proven-only':'calibrated'},extra));}
+function markStep(id,state){const s=$('#'+id);if(!s)return;s.classList.toggle('active',state==='active');if(state==='done')s.classList.add('done');}
+
+/* ---------------- chip view ---------------- */
+function chipXY(q){const xs=twin.qubits.map(q=>q.pos[0]),ys=twin.qubits.map(q=>q.pos[1]);
+  const minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
+  const sx=(maxx-minx)||1, sy=(maxy-miny)||1, s=Math.min(440/sx, 310/sy, 220);
+  const p=twin.qubits[q].pos;return [320+(p[0]-(minx+maxx)/2)*s, 205+(p[1]-(miny+maxy)/2)*s];}
+function drawChip(labels, hiLink){
+  const s=$('#chip');s.innerHTML='';if(!twin)return;
+  for(const l of twin.links){const[x1,y1]=chipXY(l.a),[x2,y2]=chipXY(l.b);
+    const hot=hiLink&&((hiLink[0]===l.a&&hiLink[1]===l.b)||(hiLink[0]===l.b&&hiLink[1]===l.a));
+    if(hot) el('line',{x1,y1,x2,y2,stroke:'#93b4ff','stroke-width':26,'stroke-linecap':'round',opacity:.6},s);
+    const ln=el('line',{x1,y1,x2,y2,stroke:l.up?(hot?'#2563eb':errColor(l.cx_err)):'#c62828','stroke-width':l.up?12:6,'stroke-linecap':'round','stroke-dasharray':l.up?'':'10 9',style:'cursor:pointer'},s);
+    const hit=el('line',{x1,y1,x2,y2,stroke:'transparent','stroke-width':30,style:'cursor:pointer'},s);
+    const t=el('title',{},hit,`link ${l.a}-${l.b}: CX error ${(100*l.cx_err).toFixed(2)}%${l.up?' (click to cut)':' (cut)'}`);
+    hit.onclick=()=>{if(l.up){send('cmd.twin_edit',{base_version:twin.version,op:'cut_link',target:{a:l.a,b:l.b}});markStep('s2','done');}};
+    const mx=(x1+x2)/2,my=(y1+y2)/2;
+    el('text',{x:mx+(y1===y2?0:30),y:my+(y1===y2?-14:4),'font-size':11,fill:'#7b8494','text-anchor':'middle'},s,l.up?(100*l.cx_err).toFixed(1)+'%':'cut');
+  }
+  for(const q of twin.qubits){const[x,y]=chipXY(q.id);
+    el('circle',{cx:x,cy:y,r:30,fill:'#fff',stroke:'#1f2937','stroke-width':3},s);
+    el('text',{x,y:y-6,'text-anchor':'middle','font-size':12,fill:'#7b8494'},s,'Q'+q.id);
+    const lab=labels&&labels[q.id];
+    el('text',{x,y:y+12,'text-anchor':'middle','font-size':16,'font-weight':700,fill:lab!=null?'#2563eb':'#c7ccd4'},s,lab!=null?'q'+lab:'idle');
+  }
+}
+function labelsFrom(l2p){const lab={};l2p.forEach((p,lq)=>lab[p]=lq);return lab;}
+function animateRoute(rd){
+  clearInterval(routeAnim);let l2p=rd.initial_layout.slice(),i=0;
+  drawChip(labelsFrom(l2p));$('#routeInfo').textContent=rd.swaps.length?`start layout · ${rd.swaps.length} SWAP${rd.swaps.length>1?'s':''} to play`:'no SWAP needed';
+  if(!rd.swaps.length)return;
+  routeAnim=setInterval(()=>{
+    if(i>=rd.swaps.length){clearInterval(routeAnim);drawChip(labelsFrom(l2p));$('#routeInfo').textContent=`final layout after ${rd.swaps.length} SWAP${rd.swaps.length>1?'s':''}`;return;}
+    const[a,b]=rd.swaps[i];const p2l={};l2p.forEach((p,lq)=>p2l[p]=lq);
+    if(p2l[a]!=null)l2p[p2l[a]]=b; if(p2l[b]!=null)l2p[p2l[b]]=a;
+    i++;drawChip(labelsFrom(l2p),[a,b]);$('#routeInfo').textContent=`SWAP ${i} of ${rd.swaps.length} on link ${a}–${b}`;
+  },900);
+}
+function setChipHeader(){if(!twin)return;$('#chipName').textContent=twin.label||twin.base_snapshot;
+  const cut=twin.links.filter(l=>!l.up).length;$('#chipMeta').textContent=`· ${twin.qubits.length} qubits · real IBM calibration · version ${twin.version}${cut?` · ${cut} link${cut>1?'s':''} cut`:''}`;
+  $('#chipPill').textContent='chip: '+(twin.label||twin.chip||'').split(',')[0];}
+
+/* ---------------- city view ---------------- */
+function drawCity(){
+  const s=$('#city');s.innerHTML='';if(!city)return;
+  const J=Object.fromEntries(city.junctions.map(j=>[j.id,j]));
+  const fresh=plan&&plan.city_version===city.version;const lit=new Set(fresh?plan.lights:[]);
+  for(const r of city.roads){const a=J[r.a].pos,b=J[r.b].pos;
+    el('line',{x1:a[0],y1:-a[1],x2:b[0],y2:-b[1],stroke:r.open?'#94a3b8':'#e2e8f0','stroke-width':Math.max(4,r.flow_vph/45),'stroke-linecap':'round','stroke-dasharray':r.open?'':'12 10'},s);
+    el('line',{x1:a[0],y1:-a[1],x2:b[0],y2:-b[1],stroke:'#fff','stroke-width':1.5,'stroke-dasharray':'8 10',opacity:.9},s);
+    const hit=el('line',{x1:a[0],y1:-a[1],x2:b[0],y2:-b[1],stroke:'transparent','stroke-width':34,style:'cursor:pointer'},s);
+    el('title',{},hit,`${J[r.a].name} – ${J[r.b].name}: ${r.flow_vph} cars/hour (click: ×2)`);
+    hit.onclick=()=>{send('cmd.city_edit',{base_version:city.version,op:'set_flow',a:r.a,b:r.b,value:Math.min(5000,Math.max(200,r.flow_vph*2))});markStep('s5','done');};
+    el('text',{x:(a[0]+b[0])/2,y:-(a[1]+b[1])/2-12,'font-size':17,'text-anchor':'middle',fill:'#64748b','font-weight':600},s,r.flow_vph);
+  }
+  for(const j of city.junctions){const x=j.pos[0],y=-j.pos[1],rad=14+j.load_vph/70,on=lit.has(j.id);
+    el('circle',{cx:x,cy:y,r:rad,fill:on?'#dcfce7':(j.light?'#fef3c7':'#fff'),stroke:on?'#16a34a':(j.light?'#f59e0b':'#334155'),'stroke-width':on?5:3},s);
+    if(on||j.light){const g=el('g',{transform:`translate(${x+rad-4},${y-rad-30})`},s);
+      el('rect',{x:0,y:0,width:16,height:34,rx:4,fill:'#1f2937'},g);
+      ['#ef4444','#f59e0b','#22c55e'].forEach((c,i)=>el('circle',{cx:8,cy:7+i*10,r:3.6,fill:(on?i===2:i===1)?c:'#4b5563'},g));}
+    el('text',{x,y:y+5,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#334155'},s,'q'+j.qubit);
+    el('text',{x,y:y+rad+20,'text-anchor':'middle','font-size':16,fill:'#0f172a','font-weight':600},s,j.name);
+  }
+}
+function cityResult(p){
+  $('#cityCard').style.display='block';
+  const m=p.metric,q=p.quantum||{};
+  const names=p.lights.map(i=>p.names[i]).join(', ')||'none';
+  let h=`<div class="badge ${p.matches_exact?'proven':'err'}">${p.matches_exact?'✓ Same as the exact best of 128 plans':'Quantum samples missed it: exact answer shown'}</div>
+  <p style="margin:10px 0 4px"><b>Put lights at:</b> ${names}</p>
+  <div class="kpis"><div class="kpi"><div class="l">Average wait per car</div><div class="v">${m.before.avg_wait_s.toFixed(1)} → ${m.after.avg_wait_s.toFixed(1)} s</div></div>
+  <div class="kpi"><div class="l">Less waiting</div><div class="v" style="color:var(--good)">${m.saved_pct.toFixed(0)}%</div></div></div>
+  <div class="hint" style="margin-bottom:4px">Wait per junction (grey: today · green: with the plan)</div><div class="bars">`;
+  const mx=Math.max(...p.per_junction.map(j=>j.wait_before_s));
+  for(const j of p.per_junction){h+=`<div class="row"><span>${j.name}${j.light_after?' 🚦':''}</span><div><div class="bg"><div class="fg" style="width:${100*j.wait_before_s/mx}%;background:#cbd5e1"></div></div><div class="bg" style="margin-top:2px"><div class="fg" style="width:${100*j.wait_after_s/mx}%;background:#22c55e"></div></div></div><span>${j.wait_after_s.toFixed(0)} s</span></div>`;}
+  h+=`</div><div class="hint" style="margin:10px 0 4px">How often the noisy chip returned the best plan</div><div class="bars">`;
+  const rows=[['Our route',q.certified&&q.certified.p_optimal,'var(--ours)'],['LightSABRE route',q.lightsabre&&q.lightsabre.p_optimal,'var(--sabre)'],['Qiskit level 3',q['qiskit-l3']&&q['qiskit-l3'].p_optimal,'var(--l3)'],['Noise-free',p.qaoa.p_optimal_ideal,'#94a3b8']];
+  for(const[n,v,c]of rows)if(v!=null)h+=`<div class="row"><span>${n}</span><div class="bg"><div class="fg" style="width:${100*v}%;background:${c}"></div></div><span>${pct(v)}</span></div>`;
+  h+=`</div><p class="hint" style="margin:8px 0 0">${p.note}</p>`;
+  $('#cityRes').innerHTML=h;
+}
+
+/* ---------------- scoreboard ---------------- */
+function drawScore(){
+  const r=cur?runs[cur]:null;const t=$('#score');
+  if(!r){t.innerHTML='';return;}
+  const rows=[['SWAPs','cost',0,'min'],['CX gates','cx',0,'min'],['Depth','depth',0,'min'],['Sampled fidelity','fidelity',3,'max'],['Exact fidelity','state_fidelity',3,'max'],['Same result','equivalent','b'],['Time (ms)','time_ms',0,null]];
+  let h='<tr><th></th>'+ROUTERS.map(([k,n,c])=>`<th class="${c}">${n}</th>`).join('')+'</tr>';
+  for(const[n,k,d,best]of rows){const vals=ROUTERS.map(([rk])=>r[rk]&&r[rk][k]);
+    const nums=vals.filter(v=>typeof v==='number');const target=best==='min'?Math.min(...nums):best==='max'?Math.max(...nums):null;
+    const allSame=nums.length&&nums.every(v=>v===nums[0]);
+    h+=`<tr><td>${n}</td>`+vals.map(v=>{if(v==null)return '<td class="empty">…</td>';if(d==='b')return `<td style="color:${v?'var(--good)':'var(--bad)'}">${v?'✓ yes':'✗ no'}</td>`;
+      const win=best&&!allSame&&v===target;return `<td class="${win?'win':''}">${typeof v==='number'?(+v).toFixed(d):v}</td>`;}).join('')+'</tr>';}
+  t.innerHTML=h;
+  const c=r.certified;const b=$('#cert');
+  if(r.error){b.innerHTML=`<span class="badge err">✗ ${r.error}</span>`;return;}
+  if(!c||!c.guarantee){b.innerHTML='<span class="badge any">searching…</span>';return;}
+  const g=c.guarantee;
+  b.innerHTML=g.mode==='proven'?`<span class="badge proven">✓ Proven optimal: no plan with fewer SWAPs exists</span>`:
+    g.mode==='calibrated'?`<span class="badge cal">✓ Optimal with ≥ ${Math.round(100*(1-g.delta))}% confidence (calibrated)</span> <span class="hint">proven lower bound ${c.proven_lower_bound}</span>`:
+    `<span class="badge any">Time limit: best so far, proven ≥ ${c.proven_lower_bound}</span>`;
+  if(c.reroute)b.innerHTML+=` <span class="pill">re-routed: ${c.previous_cost} → ${c.cost} SWAPs · warm start</span>`;
+}
+function drawChoice(p){
+  let h=`<p style="margin:0 0 8px">${p.reason}</p><div class="bars">`;
+  const rows=p.candidates.slice().sort((a,b)=>(b.est_success||0)-(a.est_success||0));
+  for(const c of rows){const ch=c.chip===p.chosen;h+=`<div class="row"><span style="${ch?'font-weight:700':''}">${c.label.split(',')[0].replace('IBM ','')} <span class="muted">${c.n_qubits}q ${c.shape}</span></span>`+
+    (c.fits?`<div class="bg"><div class="fg" style="width:${100*c.est_success}%;background:${ch?'var(--ours)':'#cbd5e1'}"></div></div><span>${pct(c.est_success)}</span>`:`<span class="muted" style="grid-column:span 2">does not fit</span>`)+'</div>';}
+  h+=`</div><p class="hint" style="margin:6px 0 0">Estimated success from a quick route on each chip's own error rates. Max chip size: ${p.max_qubits} qubits. Search: ${p.router_floor==='calibrated'?'calibrated learned floor':'proven floors only (the learned floor was trained on the 7-qubit H chip)'}.</p>`;
+  $('#chipChoice').className='';$('#chipChoice').innerHTML=h;
+}
+function setStage(stage,text){
+  const order=['plan','generate','simulate','analyze','refine'];const i=order.indexOf(stage);
+  $$('.stage').forEach(e=>{const j=order.indexOf(e.dataset.s);e.classList.toggle('on',j===i);e.classList.toggle('done',i>=0&&j<i);});
+  if(stage==='idle'){$$('.stage').forEach(e=>{e.classList.remove('on');e.classList.add('done');});}
+  $('#stageText').textContent=text||(stage==='idle'?'Done. Read the explanation below, or try the next step.':STAGE_TEXT[stage]||'');
+}
+
+/* ---------------- events ---------------- */
+function logLine(m){if(m.type==='route.progress'||m.type==='ping'||m.type==='pong')return;const l=$('#log');l.textContent=`[${m.seq}] ${m.type}  ${JSON.stringify(m.payload).slice(0,150)}\n`+l.textContent.slice(0,20000);}
+function apply(m){
+  if(m.type==='ping'){send('pong',{});return;}
+  if(m.type!=='hello'&&m.seq&&m.seq<=lastSeq&&m.type!=='pong')return;
+  if(m.type!=='hello'&&m.type!=='pong')lastSeq=Math.max(lastSeq,m.seq);
+  logLine(m);const p=m.payload,R=m.run_id;
+  switch(m.type){
+    case 'hello': twin=p.twin;city=p.city;if(!lastSeq)lastSeq=p.last_seq;
+      if(p.chips&&$('#chipSel').options.length===1)p.chips.forEach(c=>$('#chipSel').add(new Option(`${c.label}  (CX err ${(100*c.mean_cx_err).toFixed(2)}%)`,c.chip)));
+      setChipHeader();drawChip();drawCity();break;
+    case 'chip.selected': twin=p.twin;setChipHeader();drawChip();drawChoice(p);break;
+    case 'twin.updated': twin=p.twin;setChipHeader();drawChip(cur&&runs[cur]&&runs[cur].certified&&runs[cur].certified.final_layout?labelsFrom(runs[cur].certified.final_layout):null);
+      if((p.components||[]).filter(c=>c.length>1).length>1)toast('The cut split the chip into separate parts. Big circuits cannot run until a link is restored.');break;
+    case 'run.started': cur=R;runs[R]={template:p.template};drawScore();$('#explain').innerHTML='';
+      if(p.template==='city')showTab('city');else showTab('chip');break;
+    case 'route.progress': if(runs[R])$('#routeInfo').textContent=`searching… ${p.nodes.toLocaleString()} states looked at · best so far ${p.best??'–'} SWAPs`;break;
+    case 'route.done': runs[R]=runs[R]||{};runs[R].certified=Object.assign(runs[R].certified||{},p);drawScore();if(!(runs[R].template==='city'&&$('#cityView').style.display!=='none'))animateRoute(p);else animateRoute(p);break;
+    case 'baseline.done': case 'sim.done': case 'verify.done': runs[R]=runs[R]||{};runs[R][p.router]=Object.assign(runs[R][p.router]||{},p);drawScore();break;
+    case 'explain.done': $('#explain').innerHTML=p.sentences.map(s=>`<li>${s}</li>`).join('');break;
+    case 'city.layout': city=p;drawCity();break;
+    case 'city.strategy': plan=p;drawCity();cityResult(p);break;
+    case 'status': if(p.stage)setStage(p.stage,p.text&&p.stage!=='idle'?STAGE_TEXT[p.stage]+'  '+p.text:null);if(p.stage==='idle'&&p.text)$('#stageText').textContent=p.text;break;
+    case 'error': if(R&&runs[R]){runs[R].error=p.code;drawScore();} toast(p.message);break;
+  }
+  listeners.forEach(f=>f(m));
+}
+function connect(){
+  ws=new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen=()=>{$('#connDot').className='dot on';$('#connText').textContent='connected to backend';if(lastSeq)send('cmd.resume',{last_seq:lastSeq});};
+  ws.onmessage=e=>apply(JSON.parse(e.data));
+  ws.onclose=()=>{$('#connDot').className='dot off';$('#connText').textContent='reconnecting…';setTimeout(connect,1000);};
+}
+function showTab(t){$$('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#chipView').style.display=t==='chip'?'':'none';$('#cityView').style.display=t==='city'?'':'none';}
+
+/* ---------------- controls ---------------- */
+$$('button[data-run]').forEach(b=>b.onclick=()=>{runCmd(JSON.parse(b.dataset.run));markStep('s1','done');});
+$('#ask').onclick=()=>{runCmd({prompt:$('#prompt').value});markStep('s1','done');};
+$('#prompt').onkeydown=e=>{if(e.key==='Enter')$('#ask').click();};
+$('#cutDemo').onclick=()=>{const l=twin&&twin.links.find(l=>l.a===0&&l.b===1&&l.up);if(l){send('cmd.twin_edit',{base_version:twin.version,op:'cut_link',target:{a:0,b:1}});markStep('s2','done');}else toast('Link 0–1 is already cut. Restore the chip first.');};
+$('#noisy').onclick=()=>{send('cmd.twin_edit',{base_version:twin.version,op:'set_link_err',target:{a:5,b:6},value:0.08});markStep('s2','done');};
+$('#restore').onclick=()=>{send('cmd.twin_edit',{base_version:twin.version,op:'restore',target:{}});markStep('s3','done');};
+$('#cityRun').onclick=()=>{runCmd({template:'city',params:{p:2}});markStep('s4','done');};
+$('#bridge').onclick=()=>{const r=city.roads.find(r=>r.a===1&&r.b===4);send('cmd.city_edit',{base_version:city.version,op:'set_flow',a:1,b:4,value:Math.min(5000,r.flow_vph*2)});markStep('s5','done');};
+$('#cityRestore').onclick=()=>send('cmd.city_edit',{base_version:city.version,op:'restore'});
+$('#chipSel').onchange=()=>markStep('s6','done');
+$$('.tab').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+
+/* ---------------- guided demo ---------------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function waitFor(pred,ms=60000){return new Promise((res,rej)=>{const f=m=>{if(pred(m)){listeners=listeners.filter(x=>x!==f);res(m);}};listeners.push(f);setTimeout(()=>{listeners=listeners.filter(x=>x!==f);rej(new Error('timeout'));},ms);});}
+const idleAfter=()=>{let started=false;return m=>{if(m.type==='run.started')started=true;return started&&m.type==='status'&&m.payload.stage==='idle';};};
+function caption(k,t){const c=$('#caption');$('#capK').textContent=k;$('#capT').textContent=t;c.classList.remove('show');void c.offsetWidth;c.classList.add('show');}
+async function guided(){
+  const g=$('#guided');g.disabled=true;$('#chipSel').value='auto';
+  const active=id=>{$$('.step').forEach(s=>s.classList.remove('active'));if(id)markStep(id,'active');};
+  try{
+    if(twin.links.some(l=>!l.up)||twin.links.some(l=>l.cx_err>0.05)){send('cmd.twin_edit',{base_version:twin.version,op:'restore',target:{}});await waitFor(m=>m.type==='twin.updated',5000);}
+    showTab('chip');
+    caption('The lab','This is a digital twin of a real IBM quantum chip: circles are qubits, lines are the links between them. Colour shows each link\'s real error rate.');await sleep(6500);
+    active('s1');caption('Step 1 · Ask','We ask in plain English: "create a 5-qubit GHZ state". The agent plans the circuit and first picks the best chip for it.');
+    let done=waitFor(idleAfter(),90000);
+    runCmd({prompt:'create a 5-qubit GHZ state'});
+    await waitFor(m=>m.type==='chip.selected',30000);await sleep(800);
+    caption('Step 1 · Choose a chip','It compared every IBM chip that fits and chose the one with the best estimated success. The reason is on the right.');
+    await done;markStep('s1','done');await sleep(600);
+    const r=runs[cur]&&runs[cur].certified;
+    caption('Step 1 · Result',`Our router needed ${r?r.cost:'?'} SWAP${r&&r.cost===1?'':'s'} and attached a certificate: how sure it is that no shorter plan exists. Watch the qubits move on the chip.`);await sleep(7500);
+    caption('Step 1 · Compare','The scoreboard compares our plan with IBM\'s standard routers, LightSABRE and level 3, on the same chip with the same noise. Every plan is checked to give the same result.');await sleep(7000);
+    active('s2');caption('Step 2 · Break it','Now we break the hardware: link 0–1 is cut, like a broken wire.');await sleep(2500);
+    done=waitFor(idleAfter(),90000);
+    send('cmd.twin_edit',{base_version:twin.version,op:'cut_link',target:{a:0,b:1}});
+    await done;markStep('s2','done');
+    const r2=runs[cur]&&runs[cur].certified;
+    caption('Step 2 · Re-plan',`The agent noticed, re-planned in ${r2?Math.round(r2.time_ms):'?'} ms starting from its old answer, and the new plan avoids the broken link.`);await sleep(7000);
+    active('s3');caption('Step 3 · Repair','We put the link back.');done=waitFor(idleAfter(),90000);send('cmd.twin_edit',{base_version:twin.version,op:'restore',target:{}});
+    await done;markStep('s3','done');await sleep(1500);
+    active('s4');showTab('city');caption('Step 4 · A real question','Now a city question: where should the police add traffic lights? Each junction becomes a qubit and each road becomes a gate.');await sleep(5000);
+    done=waitFor(idleAfter(),120000);
+    runCmd({template:'city',params:{p:2}});
+    await waitFor(m=>m.type==='city.strategy',90000);showTab('city');markStep('s4','done');
+    caption('Step 4 · The plan',`Lights at ${plan.lights.map(i=>plan.names[i]).join(', ')}. The average wait drops from ${plan.metric.before.avg_wait_s.toFixed(1)} s to ${plan.metric.after.avg_wait_s.toFixed(1)} s, and we checked it against all 128 possible plans.`);
+    await done;await sleep(6000);
+    active('s5');caption('Step 5 · Traffic changes','Traffic on the Harbour Bridge road doubles. The agent re-plans the lights automatically.');
+    done=waitFor(idleAfter(),120000);
+    const rb=city.roads.find(r=>r.a===1&&r.b===4);send('cmd.city_edit',{base_version:city.version,op:'set_flow',a:1,b:4,value:rb.flow_vph*2});
+    await waitFor(m=>m.type==='city.strategy',90000);markStep('s5','done');
+    caption('Step 5 · New plan',`Now the lights go at ${plan.lights.map(i=>plan.names[i]).join(', ')}. With 7 junctions a laptop could check every plan directly, so this shows the pipeline working, not a quantum speed-up.`);
+    await done;await sleep(8000);
+    send('cmd.city_edit',{base_version:city.version,op:'restore'});
+    active(null);caption('That is Q-Forge XR','Ask → pick a chip → route with a certificate → simulate with real noise → verify → explain → re-plan when the world changes. In VR, you walk around all of this.');
+    await sleep(9000);$('#caption').classList.remove('show');
+  }catch(e){caption('Guided demo stopped','Something took longer than expected ('+e.message+'). You can continue with the steps on the left.');setTimeout(()=>$('#caption').classList.remove('show'),6000);}
+  g.disabled=false;
+}
+$('#guided').onclick=guided;
+if(location.hash==='#guided')setTimeout(()=>{if(twin)guided();},1500);
+connect();
+</script>
+</body>
+</html>
