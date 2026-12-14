@@ -12,7 +12,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 
 from .bus import EventBus, EventLog, now_ms
-from .contract import PROTOCOL_VERSION, STRETCH_TYPES, CmdResume, CmdRun, CmdTwinEdit, Envelope
+from .city import CityError
+from .contract import PROTOCOL_VERSION, STRETCH_TYPES, CmdCityEdit, CmdResume, CmdRun, CmdTwinEdit, Envelope
 from .circuits import TEMPLATES
 from .orchestrator import Engine
 from .lod.service import LodError, LodService
@@ -61,6 +62,7 @@ class Gateway:
                             "last_seq": self.bus.seq, "templates": list(TEMPLATES),
                             "router_mode": "calibrated" if self.engine.floor else "proven-only",
                             "model": model_manifest() if self.engine.floor else None,
+                            "city": self.engine.city.layout(),
                             "delta": self.engine.floor.guarantee_delta if self.engine.floor else None}}
 
     async def worker(self):
@@ -126,6 +128,15 @@ class Gateway:
                     return
                 if self.engine.last is not None and payload["kind"] != "none":
                     await self.jobs.put(("reroute", payload))
+            elif t == "cmd.city_edit":
+                cmd = CmdCityEdit.model_validate(env.payload)
+                try:
+                    await asyncio.to_thread(self.engine.city_edit, cmd.model_dump())
+                except CityError as e:
+                    self.error(e.code, e.message, msg)
+                    return
+                if self.engine.last_was_city():   # re-plan the lights for the changed city
+                    await self.jobs.put(("run", self.engine.last["cmd"]))
             elif t == "cmd.resume":
                 cmd = CmdResume.model_validate(env.payload)
                 for m in self.log.since(cmd.last_seq):

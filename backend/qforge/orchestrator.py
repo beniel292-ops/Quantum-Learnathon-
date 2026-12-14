@@ -22,6 +22,7 @@ from typing import Any, Optional, TypedDict
 from . import quantum as Q
 from .bus import EventBus
 from .circuits import build, two_qubit_gates
+from .city import City, CityError, city_circuit, explain_city, strategy as city_strategy
 from .explain import explain
 from .memory import CertifiedMemory
 from .planner import plan as plan_cmd
@@ -51,6 +52,8 @@ class AgentState(TypedDict, total=False):
     baselines: list
     sims: dict
     final_text: Optional[str]
+    city_q: Any
+    city_s: Optional[dict]
 
 
 class Engine:
@@ -62,6 +65,8 @@ class Engine:
         self.twin_lock = threading.Lock()
         self.last: Optional[dict] = None   # context of the last successful run
         self.memory = CertifiedMemory(bus.log)
+        saved_city = bus.log.get("city")
+        self.city = City(saved_city) if saved_city else City()
         self.graph_run, self.graph_reroute = build_graphs(self)
 
     # ---------------------------------------------------------------- utils
@@ -109,6 +114,17 @@ class Engine:
         self.bus.publish("twin.updated", payload)
         return payload
 
+    def city_edit(self, cmd: dict) -> dict:
+        """Apply a city edit (fast). Raises CityError. Publishes and returns city.layout."""
+        with self.twin_lock:
+            layout = self.city.apply(cmd)
+            self.bus.log.put("city", self.city.state)
+        self.bus.publish("city.layout", layout)
+        return layout
+
+    def last_was_city(self) -> bool:
+        return self.last is not None and self.last["spec"].template == "city"
+
     def reroute(self, edit_payload: dict):
         with self.lock:
             if self.last is None:
@@ -116,7 +132,8 @@ class Engine:
             run_id = self.next_run_id()
             st: AgentState = {"cmd": self.last["cmd"], "run_id": run_id, "reroute": edit_payload, "refined": 0,
                               "mode": self.last["mode"], "time_limit": self.last["time_limit"],
-                              "spec": self.last["spec"], "qc": self.last["qc"], "planner": self.last["planner"]}
+                              "spec": self.last["spec"], "qc": self.last["qc"], "planner": self.last["planner"],
+                              "city_q": self.last.get("city_q")}
             self._invoke(self.graph_reroute, st)
             return run_id
 
@@ -148,7 +165,14 @@ class Engine:
         text = f"{spec.template} {spec.params}" + (f" ({pr.note})" if pr.note else "")
         self.status(rid, "plan", labels=labels, planner=planner,
                     mode=st["mode"] if self.floor else "proven-only", text=text)
-        return {"spec": spec, "planner": planner}
+        out = {"spec": spec, "planner": planner}
+        if spec.template == "city":
+            with self.twin_lock:
+                self.bus.publish("city.layout", self.city.layout(), rid)
+                cq = city_circuit(self.city, int(spec.params.get("p", 2)))
+            out["city_q"] = cq
+            out["qc"] = cq[0]
+        return out
 
     def n_generate(self, st: AgentState) -> dict:
         rid = st["run_id"]
@@ -165,6 +189,8 @@ class Engine:
         }
         if st["cmd"].get("prompt"):
             started["prompt"] = st["cmd"]["prompt"]
+        if st["spec"].template == "city":
+            started["city_version"] = self.city.version
         if rr:
             started["reroute_of"] = self.last["run_id"]
             started["reason"] = rr["edit"]
@@ -256,7 +282,14 @@ class Engine:
             sims[r.router] = s
             self.bus.publish("sim.done", {k: s[k] for k in ("router", "fidelity", "state_fidelity", "success_estimate",
                                                             "parity", "shots", "method")}, rid)
-        return {"sims": sims}
+        out = {"sims": sims}
+        if st.get("city_q") is not None:
+            _, g, b, probs = st["city_q"]
+            with self.twin_lock:
+                cs = city_strategy(self.city, g, b, probs, {k: v["counts"] for k, v in sims.items()})
+            self.bus.publish("city.strategy", cs, rid)
+            out["city_s"] = cs
+        return out
 
     def n_analyze(self, st: AgentState) -> dict:
         rid = st["run_id"]
@@ -287,6 +320,8 @@ class Engine:
             rtext = (f"After {where} {what}, the plan {change}, "
                      f"re-routed in {st['result'].time_ms:.0f} ms using the previous plan as a warm start.")
         sents = explain(st["prob"], st["result"], sab.swaps if sab else None, reroute=rtext)
+        if st.get("city_s"):
+            sents = explain_city(self.city, st["city_s"]) + sents
         self.bus.publish("explain.done", {"sentences": sents, "source": "trace"}, rid)
         return {}
 
@@ -307,7 +342,7 @@ class Engine:
         if st.get("result") is not None and not st.get("failed"):
             self.last = {"run_id": st["run_id"], "cmd": st["cmd"], "spec": st["spec"], "qc": st["qc"],
                          "planner": st.get("planner"), "result": st["result"], "mode": st["mode"],
-                         "time_limit": st["time_limit"]}
+                         "time_limit": st["time_limit"], "city_q": st.get("city_q")}
         self.status(st["run_id"], "idle", labels=st.get("final_labels"), text=st.get("final_text"))
         return {}
 

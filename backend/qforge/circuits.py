@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from qiskit import QuantumCircuit
 
-TEMPLATES = ("ghz", "qft", "qaoa", "bv", "known_optimal", "heisenberg", "random")
+TEMPLATES = ("ghz", "qft", "qaoa", "bv", "known_optimal", "heisenberg", "random", "city")
 
 
 @dataclass
@@ -140,6 +140,10 @@ def build(spec: CircuitSpec) -> QuantumCircuit:
         return known_optimal()
     if t == "heisenberg":
         return heisenberg(int(p.get("n", 6)), int(p.get("steps", 2)), float(p.get("dt", 0.2)))
+    if t == "city":
+        from .city import City, city_circuit
+
+        return city_circuit(City(), int(p.get("p", 2)))[0]
     if t == "random":
         return random_circuit(int(p.get("n", 5)), int(p.get("m", 8)), int(p.get("seed", 0)))
     raise ValueError(f"unknown template {t!r}; use one of {', '.join(TEMPLATES)}")

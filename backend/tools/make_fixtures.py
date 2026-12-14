@@ -1,7 +1,7 @@
 """Record the fixtures the VR app builds against (real backend output, not hand-written).
 
     python tools/make_fixtures.py
-writes fixtures/twin_h7.json, fixtures/run_ghz5_cut.jsonl, fixtures/run_qft6_cut.jsonl
+writes fixtures/twin_h7.json, city_toy7.json, run_ghz5_cut.jsonl, run_qft6_cut.jsonl, run_city_traffic.jsonl
 Timestamps in the .jsonl files are milliseconds since the recording started."""
 import json
 import os
@@ -34,14 +34,19 @@ def record(name, run_cmd, cut, pause_ms=8000):
     eng = Engine(bus, twin, load_floor())
     lines = [{"v": 1, "seq": 0, "type": "hello", "ts": 0, "run_id": None,
               "payload": {"protocol": 1, "server": "qforge-backend", "twin": twin.snapshot(), "last_seq": 0,
-                          "templates": ["ghz", "qft", "qaoa", "bv", "known_optimal", "heisenberg", "random"],
+                          "templates": ["ghz", "qft", "qaoa", "bv", "known_optimal", "heisenberg", "random", "city"],
+                          "city": eng.city.layout(),
                           "router_mode": "calibrated" if eng.floor else "proven-only",
                           "delta": eng.floor.guarantee_delta if eng.floor else None}}]
     bus.listeners.append(lines.append)
     eng.run(run_cmd)
-    offset["ms"] += pause_ms  # the user looks at the result, then cuts a link
-    p = eng.twin_edit({"op": "cut_link", "target": {"a": cut[0], "b": cut[1]}, "base_version": twin.version})
-    eng.reroute(p)
+    offset["ms"] += pause_ms  # the user looks at the result, then cuts a link (or edits the city)
+    if cut == "city":
+        eng.city_edit({"op": "set_flow", "a": 1, "b": 4, "value": 1600, "base_version": eng.city.version})
+        eng.run(run_cmd)        # the server re-plans automatically after a city edit
+    else:
+        p = eng.twin_edit({"op": "cut_link", "target": {"a": cut[0], "b": cut[1]}, "base_version": twin.version})
+        eng.reroute(p)
     for m in lines:
         validate_message(m)
     (OUT / name).write_text("\n".join(json.dumps(m, separators=(",", ":")) for m in lines) + "\n")
@@ -54,6 +59,12 @@ def record(name, run_cmd, cut, pause_ms=8000):
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     (OUT / "twin_h7.json").write_text(json.dumps(Twin.from_fake("FakePerth").snapshot(), indent=2) + "\n")
+    from qforge.city import City  # noqa: E402
+
+    (OUT / "city_toy7.json").write_text(json.dumps(City().layout(), indent=2) + "\n")
+    # city traffic lights: plan, then Harbour Bridge traffic doubles (road 1-4 -> 1600 cars/h), plan again
+    record("run_city_traffic.jsonl", {"prompt": "Where should the police add traffic lights in the city?",
+                                      "router_mode": "calibrated", "time_limit_s": 2.0}, cut="city")
     record("run_ghz5_cut.jsonl", {"template": "ghz", "params": {"n": 5, "shape": "star"},
                                   "router_mode": "calibrated", "time_limit_s": 2.0}, cut=(0, 1))
     # a longer search, so the route view has many route.progress batches to animate
