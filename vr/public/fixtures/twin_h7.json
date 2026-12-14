@@ -1,0 +1,116 @@
+{
+  "_fake": true,
+  "_note": "FAKE placeholder data written by the VR app for testing views. Not results.",
+  "twin_id": "h7",
+  "version": 12,
+  "base_snapshot": "FAKE placeholder (H-shaped 7-qubit layout), not IBM calibration data",
+  "qubits": [
+    {
+      "id": 0,
+      "pos": [
+        0,
+        0
+      ],
+      "t1_us": 110.2,
+      "readout_err": 0.021
+    },
+    {
+      "id": 1,
+      "pos": [
+        1,
+        0
+      ],
+      "t1_us": 95.4,
+      "readout_err": 0.018
+    },
+    {
+      "id": 2,
+      "pos": [
+        2,
+        0
+      ],
+      "t1_us": 121.8,
+      "readout_err": 0.026
+    },
+    {
+      "id": 3,
+      "pos": [
+        1,
+        1
+      ],
+      "t1_us": 88.1,
+      "readout_err": 0.031
+    },
+    {
+      "id": 4,
+      "pos": [
+        0,
+        2
+      ],
+      "t1_us": 102.5,
+      "readout_err": 0.017
+    },
+    {
+      "id": 5,
+      "pos": [
+        1,
+        2
+      ],
+      "t1_us": 97.3,
+      "readout_err": 0.022
+    },
+    {
+      "id": 6,
+      "pos": [
+        2,
+        2
+      ],
+      "t1_us": 115,
+      "readout_err": 0.019
+    }
+  ],
+  "links": [
+    {
+      "a": 0,
+      "b": 1,
+      "cx_err": 0.0081,
+      "cx_ns": 300,
+      "up": true
+    },
+    {
+      "a": 1,
+      "b": 2,
+      "cx_err": 0.0112,
+      "cx_ns": 320,
+      "up": true
+    },
+    {
+      "a": 1,
+      "b": 3,
+      "cx_err": 0.0069,
+      "cx_ns": 280,
+      "up": true
+    },
+    {
+      "a": 3,
+      "b": 5,
+      "cx_err": 0.0154,
+      "cx_ns": 340,
+      "up": true
+    },
+    {
+      "a": 4,
+      "b": 5,
+      "cx_err": 0.0095,
+      "cx_ns": 300,
+      "up": true
+    },
+    {
+      "a": 5,
+      "b": 6,
+      "cx_err": 0.0213,
+      "cx_ns": 310,
+      "up": true
+    }
+  ]
+}

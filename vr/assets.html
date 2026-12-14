@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Q-Forge XR · asset viewer</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f16; color: #dfe6f0; font: 14px system-ui, sans-serif; }
+      #app { position: fixed; inset: 0; }
+      #ui { position: fixed; top: 10px; left: 10px; display: flex; gap: 8px; align-items: center; background: #121a26cc; padding: 8px 10px; border-radius: 8px; }
+      select, button { background: #1c2636; color: #dfe6f0; border: 1px solid #33445c; border-radius: 6px; padding: 4px 8px; font: inherit; }
+      #info { position: fixed; bottom: 10px; left: 10px; background: #121a26cc; padding: 8px 10px; border-radius: 8px; white-space: pre; font-family: ui-monospace, monospace; font-size: 12px; }
+      .label { position: fixed; transform: translate(-50%, 0); font-size: 13px; color: #9fb3cc; pointer-events: none; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="ui">
+      <strong>Assets</strong>
+      <select id="asset"></select>
+      <label><input type="checkbox" id="spin" checked /> spin</label>
+      <button id="sheet">contact sheet (lod0)</button>
+      <span id="source"></span>
+    </div>
+    <div id="info"></div>
+    <script type="module" src="/src/viewer.ts"></script>
+  </body>
+</html>
