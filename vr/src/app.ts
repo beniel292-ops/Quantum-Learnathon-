@@ -54,6 +54,8 @@ export class App {
   private city!: CityView;
   /** Dev hook (demo recording): runs right after each frame is drawn. */
   afterRender: (() => void) | null = null;
+  /** Set by the dev emulator (?emulate=1) so the overlay never labels laptop numbers as headset. */
+  emulated = false;
   private billboard!: BillboardView;
   private root = new THREE.Group();
   private xr: XrPointers;
@@ -255,6 +257,9 @@ export class App {
         },
         get presenting() {
           return app.renderer.xr.isPresenting;
+        },
+        get device() {
+          return app.renderer.xr.isPresenting ? (app.emulated ? 'emulator' : 'headset') : 'desktop';
         },
         setMode: (m) => app.setMode(m),
       },
